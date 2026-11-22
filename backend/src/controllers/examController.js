@@ -103,6 +103,111 @@ const recordExam = async (req, res, next) => {
   }
 };
 
+// POST /api/exams/batch (Excel-style Batch Points Entry)
+const recordBatchExams = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const schoolId = req.user.school_id;
+    const { subject, term, scores, notify_students } = req.body;
+
+    if (!subject || !term || !Array.isArray(scores)) {
+      return res.status(400).json({
+        success: false,
+        message: 'subject, term, and scores array are required.'
+      });
+    }
+
+    await connection.beginTransaction();
+
+    let processedCount = 0;
+    const notificationsToSend = [];
+
+    for (const item of scores) {
+      if (item.points === '' || item.points === null || item.points === undefined) {
+        continue; // skip unentered rows
+      }
+
+      const pointsNum = Math.min(100, Math.max(0, Number(item.points)));
+      const remarksText = item.remarks ? item.remarks.trim() : null;
+      const studentId = Number(item.student_id);
+
+      // Check if existing record for this student, subject, and term
+      const [existing] = await connection.query(
+        `SELECT id FROM exams_performance 
+         WHERE school_id = ? AND student_id = ? AND subject = ? AND term = ? AND deleted_at IS NULL`,
+        [schoolId, studentId, subject.trim(), term.trim()]
+      );
+
+      if (existing.length > 0) {
+        await connection.query(
+          `UPDATE exams_performance 
+           SET points = ?, remarks = ? 
+           WHERE id = ?`,
+          [pointsNum, remarksText, existing[0].id]
+        );
+      } else {
+        await connection.query(
+          `INSERT INTO exams_performance (school_id, student_id, subject, points, term, remarks)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [schoolId, studentId, subject.trim(), pointsNum, term.trim(), remarksText]
+        );
+      }
+      processedCount++;
+
+      if (notify_students) {
+        notificationsToSend.push({
+          studentId,
+          points: pointsNum,
+          remarks: remarksText || ''
+        });
+      }
+    }
+
+    await connection.commit();
+
+    // Async email notification dispatch if requested
+    if (notificationsToSend.length > 0) {
+      (async () => {
+        try {
+          for (const item of notificationsToSend) {
+            const [students] = await pool.query(
+              `SELECT u.full_name, u.email
+               FROM students st
+               JOIN users u ON u.id = st.user_id
+               WHERE st.id = ? AND st.school_id = ?`,
+              [item.studentId, schoolId]
+            );
+            if (students.length > 0) {
+              await sendExamResultEmail({
+                school_id: schoolId,
+                to: students[0].email,
+                studentName: students[0].full_name,
+                subjectName: subject.trim(),
+                points: item.points,
+                term: term.trim(),
+                remarks: item.remarks
+              });
+            }
+          }
+        } catch (mailErr) {
+          console.error('Batch email dispatch error:', mailErr);
+        }
+      })();
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Successfully saved ${processedCount} student grades.`,
+      count: processedCount
+    });
+  } catch (error) {
+    await connection.rollback();
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
 // PUT /api/exams/:id (Teachers & Super Admin)
 const updateExam = async (req, res, next) => {
   try {
@@ -153,6 +258,7 @@ const deleteExam = async (req, res, next) => {
 module.exports = {
   getExams,
   recordExam,
+  recordBatchExams,
   updateExam,
   deleteExam
 };
