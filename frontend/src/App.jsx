@@ -1,7 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import LandingPage from './pages/LandingPage';
@@ -13,10 +12,9 @@ import StudentPortal from './pages/StudentPortal';
 
 export const App = () => {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <div className="app-container">
+    <AuthProvider>
+      <BrowserRouter>
+        <div className="app-container">
           <Navbar />
           <Routes>
             <Route path="/" element={<LandingPage />} />
@@ -63,7 +61,6 @@ export const App = () => {
         </div>
       </BrowserRouter>
     </AuthProvider>
-    </ThemeProvider>
   );
 };
 

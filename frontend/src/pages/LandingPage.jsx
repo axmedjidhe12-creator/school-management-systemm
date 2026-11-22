@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import {
   School,
@@ -23,14 +22,11 @@ import {
   Layers,
   Database,
   Building2,
-  Check,
-  Sun,
-  Moon
+  Check
 } from 'lucide-react';
 
 export const LandingPage = () => {
   const { user } = useAuth();
-  const { theme, toggleTheme, isDark } = useTheme();
   const navigate = useNavigate();
 
   const [platformData, setPlatformData] = useState({
@@ -186,15 +182,6 @@ export const LandingPage = () => {
           </nav>
 
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-            <button
-              className="theme-toggle-btn"
-              onClick={toggleTheme}
-              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              aria-label="Toggle Theme"
-            >
-              {isDark ? <Sun size={18} color="#fbbf24" /> : <Moon size={18} color="#64748b" />}
-            </button>
-
             <button
               onClick={handlePortalEntry}
               className="btn btn-primary"
