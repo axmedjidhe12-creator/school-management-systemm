@@ -45,6 +45,22 @@ export const AuthProvider = ({ children }) => {
     throw new Error(data.message || 'Login failed');
   };
 
+  const biometricAuth = async (email) => {
+    const data = await apiRequest('/auth/biometric', {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+
+    if (data.success) {
+      setToken(data.token);
+      setUser(data.user);
+      localStorage.setItem('sms_token', data.token);
+      localStorage.setItem('sms_user', JSON.stringify(data.user));
+      return data.user;
+    }
+    throw new Error(data.message || 'Biometric authorization failed');
+  };
+
   const logout = () => {
     setToken(null);
     setUser(null);
@@ -53,7 +69,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, token, login, biometricAuth, logout, loading }}>
       {!loading && children}
     </AuthContext.Provider>
   );

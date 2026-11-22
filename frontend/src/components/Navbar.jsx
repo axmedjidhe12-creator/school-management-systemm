@@ -1,10 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { School, LogOut, User as UserIcon, ShieldCheck } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
+import { School, LogOut, User as UserIcon, ShieldCheck, Sun, Moon } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme, isDark } = useTheme();
   const navigate = useNavigate();
 
   if (!user) return null;
@@ -54,6 +56,16 @@ export const Navbar = () => {
         </div>
 
         <div className="nav-user">
+          {/* Dark / Light Mode Toggle */}
+          <button
+            className="theme-toggle-btn"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label="Toggle Theme"
+          >
+            {isDark ? <Sun size={17} color="#fbbf24" /> : <Moon size={17} color="#64748b" />}
+          </button>
+
           <div className="user-badge">
             {user.avatar_url ? (
               <img src={user.avatar_url} alt={user.full_name} className="avatar-img" />
