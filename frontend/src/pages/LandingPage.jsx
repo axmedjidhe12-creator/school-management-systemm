@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export const LandingPage = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [platformData, setPlatformData] = useState({
@@ -222,6 +222,20 @@ export const LandingPage = () => {
                 </>
               )}
             </button>
+            {user && (
+              <button
+                onClick={logout}
+                className="btn btn-outline"
+                style={{
+                  padding: '9px 14px',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  borderRadius: '8px'
+                }}
+              >
+                Logout
+              </button>
+            )}
           </div>
         </div>
       </header>

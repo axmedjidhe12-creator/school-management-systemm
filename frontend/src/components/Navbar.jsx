@@ -1,13 +1,14 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { School, LogOut, User as UserIcon, ShieldCheck } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  if (!user) return null;
+  if (!user || location.pathname === '/' || location.pathname === '/login') return null;
 
   const roleLabels = {
     root_admin: 'Master Admin',
