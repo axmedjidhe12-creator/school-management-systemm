@@ -52,6 +52,23 @@ export const LandingPage = () => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [activeBgIndex, setActiveBgIndex] = useState(0);
+
+  const heroBgImages = [
+    '/images/campus-1.jpg',
+    '/images/campus-2.jpg',
+    '/images/campus-3.jpg',
+    '/images/campus-4.jpg',
+    '/images/login-student.jpg'
+  ];
+
+  // Auto-rotate hero background school photos
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveBgIndex((prev) => (prev + 1) % heroBgImages.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, []);
 
   // Scroll Animation Observer
   useEffect(() => {
@@ -210,8 +227,17 @@ export const LandingPage = () => {
       </header>
 
       {/* Hero Section */}
-      <section id="home" className="landing-hero" style={{ overflow: 'hidden' }}>
-        <div className="glow-bg" />
+      <section id="home" className="landing-hero">
+        <div className="hero-bg-slideshow" aria-hidden="true">
+          {heroBgImages.map((imgUrl, idx) => (
+            <div
+              key={imgUrl}
+              className={`hero-bg-slide ${idx === activeBgIndex ? 'active' : ''}`}
+              style={{ backgroundImage: `url(${imgUrl})` }}
+            />
+          ))}
+        </div>
+        <div className="hero-bg-overlay" aria-hidden="true" />
 
         <div style={{ maxWidth: '960px', margin: '0 auto', position: 'relative', zIndex: 1 }} className="scroll-reveal">
           <div className="landing-hero-badge">
