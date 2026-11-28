@@ -31,7 +31,7 @@ export const LandingPage = () => {
 
   const [platformData, setPlatformData] = useState({
     settings: {
-      platform_name: 'School Cloud Platform',
+      platform_name: 'SOMclass',
       platform_tagline: 'Enterprise Multi-Tenant School Management Platform',
       platform_motto: 'Security, Excellence & Next-Gen Education',
       theme_color: '#2563eb',

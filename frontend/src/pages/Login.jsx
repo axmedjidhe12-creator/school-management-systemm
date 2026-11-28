@@ -11,7 +11,7 @@ export const Login = () => {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
-  const [platformName, setPlatformName] = useState('SchoolCloud');
+  const [platformName, setPlatformName] = useState('SOMclass');
   const { user, login } = useAuth();
   const navigate = useNavigate();
 

@@ -23,10 +23,7 @@ export const Navbar = () => {
   };
 
   const handleBrandClick = () => {
-    if (user.role === 'root_admin') navigate('/master');
-    else if (user.role === 'super_admin') navigate('/admin');
-    else if (user.role === 'teacher') navigate('/teacher');
-    else navigate('/student');
+    navigate('/');
   };
 
   return (
@@ -46,7 +43,7 @@ export const Navbar = () => {
           )}
           <div>
             <span style={{ fontWeight: 700 }}>
-              {user.role === 'root_admin' ? 'School Cloud Platform' : (user.school_name || 'SchoolMS')}
+              {user.role === 'root_admin' ? 'SOMclass' : (user.school_name || 'SOMclass')}
             </span>
             <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)', display: 'block' }}>
               {user.role === 'root_admin' ? 'Master Administration' : (user.school_motto || 'Multi-Tenant System')}
