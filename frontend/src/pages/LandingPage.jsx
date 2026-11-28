@@ -354,6 +354,51 @@ export const LandingPage = () => {
         </div>
       </section>
 
+      {/* Campus & Student Life 4-Photo Showcase */}
+      <section className="landing-section" style={{ paddingTop: '48px', paddingBottom: '24px' }}>
+        <div className="section-head scroll-reveal">
+          <span className="section-badge">Student Life & Excellence</span>
+          <h2 className="section-title">Empowering Every Classroom & Student</h2>
+          <p className="section-subtitle">
+            From focused examination halls to collaborative classrooms, our platform supports modern learning environments across every partner school.
+          </p>
+        </div>
+
+        <div className="campus-gallery-grid scroll-reveal delay-200">
+          <div className="campus-photo-card">
+            <img src="/images/campus-1.jpg" alt="Students taking exams in classroom" className="campus-photo-img" />
+            <div className="campus-photo-overlay">
+              <span className="campus-photo-tag">Academic Focus</span>
+              <h4>Focused Exam & Assessment Halls</h4>
+            </div>
+          </div>
+
+          <div className="campus-photo-card">
+            <img src="/images/campus-2.jpg" alt="Student participating in school event" className="campus-photo-img" />
+            <div className="campus-photo-overlay">
+              <span className="campus-photo-tag">Student Community</span>
+              <h4>Engaged & Confident Learners</h4>
+            </div>
+          </div>
+
+          <div className="campus-photo-card">
+            <img src="/images/campus-3.jpg" alt="Classroom learning session" className="campus-photo-img" />
+            <div className="campus-photo-overlay">
+              <span className="campus-photo-tag">Daily Learning</span>
+              <h4>Interactive Classroom Sessions</h4>
+            </div>
+          </div>
+
+          <div className="campus-photo-card">
+            <img src="/images/campus-4.jpg" alt="Female students in class" className="campus-photo-img" />
+            <div className="campus-photo-overlay">
+              <span className="campus-photo-tag">Inclusive Education</span>
+              <h4>Supporting Every Student's Journey</h4>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* About Us Section */}
       <section id="about" className="landing-section">
         <div className="section-head scroll-reveal">

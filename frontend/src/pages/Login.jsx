@@ -97,8 +97,8 @@ export const Login = () => {
 
           <div className="login-illustration-wrap">
             <img
-              src="/login-illustration.jpg"
-              alt="School Dashboard Illustration"
+              src="/images/login-student.jpg"
+              alt="Student Portal Showcase"
               className="login-illustration-img"
             />
           </div>
