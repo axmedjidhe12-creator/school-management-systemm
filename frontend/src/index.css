@@ -1321,32 +1321,156 @@ tr:hover td {
   background: #e5e7eb;
 }
 
-.login-social-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.login-social-btn {
+.login-fingerprint-btn {
+  width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 11px 14px;
+  gap: 10px;
+  padding: 13px 16px;
   border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  color: #374151;
-  font-size: 0.88rem;
-  font-weight: 500;
+  background: #eef2ff;
+  border: 1.5px solid rgba(79, 99, 246, 0.3);
+  color: #3f4f99;
+  font-size: 0.92rem;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
   font-family: inherit;
 }
 
-.login-social-btn:hover {
-  background: #f9fafb;
-  border-color: #d1d5db;
+.login-fingerprint-btn:hover {
+  background: #e0e7ff;
+  border-color: #4f63f6;
+  color: #4f63f6;
+  transform: translateY(-1px);
+}
+
+.bio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.bio-modal-card {
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border-radius: 22px;
+  padding: 28px 24px 24px;
+  position: relative;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+}
+
+.bio-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: #f1f5f9;
+  border: none;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  cursor: pointer;
+}
+
+.bio-modal-close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.bio-modal-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.bio-modal-sub {
+  font-size: 0.84rem;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.bio-scanner-pad {
+  width: 104px;
+  height: 104px;
+  margin: 18px auto 0;
+  border-radius: 50%;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s ease;
+}
+
+.bio-scanner-pad.scanning {
+  border-color: #4f63f6;
+  background: #eef2ff;
+  box-shadow: 0 0 0 6px rgba(79, 99, 246, 0.14);
+}
+
+.bio-scanner-pad.verified {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  box-shadow: 0 0 0 6px rgba(22, 163, 74, 0.15);
+}
+
+.bio-laser-beam {
+  position: absolute;
+  left: 10%;
+  width: 80%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #4f63f6, transparent);
+  box-shadow: 0 0 10px #4f63f6;
+  animation: scannerMove 1s ease-in-out infinite;
+}
+
+@keyframes scannerMove {
+  0%, 100% {
+    top: 15%;
+  }
+  50% {
+    top: 82%;
+  }
+}
+
+.bio-profile-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.bio-profile-chip {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.bio-profile-chip.active {
+  background: #eef2ff;
+  border-color: #4f63f6;
+  color: #4f63f6;
 }
 
 .login-demo-strip {

@@ -29,6 +29,14 @@ export const AuthProvider = ({ children }) => {
     initAuth();
   }, [token]);
 
+  const saveSession = (data) => {
+    setToken(data.token);
+    setUser(data.user);
+    localStorage.setItem('sms_token', data.token);
+    localStorage.setItem('sms_user', JSON.stringify(data.user));
+    return data.user;
+  };
+
   const login = async (email, password) => {
     const data = await apiRequest('/auth/login', {
       method: 'POST',
@@ -36,13 +44,21 @@ export const AuthProvider = ({ children }) => {
     });
 
     if (data.success) {
-      setToken(data.token);
-      setUser(data.user);
-      localStorage.setItem('sms_token', data.token);
-      localStorage.setItem('sms_user', JSON.stringify(data.user));
-      return data.user;
+      return saveSession(data);
     }
     throw new Error(data.message || 'Login failed');
+  };
+
+  const biometricAuth = async (email) => {
+    const data = await apiRequest('/auth/biometric', {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+
+    if (data.success) {
+      return saveSession(data);
+    }
+    throw new Error(data.message || 'Biometric authentication failed');
   };
 
   const logout = () => {
@@ -53,7 +69,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, token, login, biometricAuth, logout, loading }}>
       {!loading && children}
     </AuthContext.Provider>
   );

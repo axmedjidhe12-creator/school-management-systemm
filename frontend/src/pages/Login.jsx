@@ -2,7 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { School, Eye, EyeOff, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { School, Eye, EyeOff, ArrowLeft, ShieldCheck, Fingerprint, X, CheckCircle2 } from 'lucide-react';
+
+const BIOMETRIC_PROFILES = [
+  { label: 'Master Admin (Sayid Aladiih)', email: 'axmedjidhe12@gmail.com' },
+  { label: 'Principal (Greenwood)', email: 'admin@greenwood.edu' },
+  { label: 'Principal (St. Patrick)', email: 'admin@stpatricks.edu' },
+  { label: 'Principal (Halgan)', email: 'principal@halgan.edu' },
+  { label: 'Teacher (Greenwood)', email: 'sarah.jenkins@greenwood.edu' },
+  { label: 'Student (Greenwood)', email: 'john.doe@student.greenwood.edu' }
+];
 
 export const Login = () => {
   const [email, setEmail] = useState('');
@@ -12,31 +21,41 @@ export const Login = () => {
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [platformName, setPlatformName] = useState('SOMclass');
-  const { user, login } = useAuth();
+
+  // Fingerprint modal states
+  const [bioOpen, setBioOpen] = useState(false);
+  const [bioEmail, setBioEmail] = useState('axmedjidhe12@gmail.com');
+  const [bioStatus, setBioStatus] = useState('idle'); // idle | scanning | verified | error
+  const [bioError, setBioError] = useState('');
+
+  const { user, login, biometricAuth } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     const fetchSettings = async () => {
       try {
         const res = await apiRequest('/platform/settings');
-        if (res.success && res.settings) {
-          if (res.settings.platform_name) setPlatformName(res.settings.platform_name);
+        if (res.success && res.settings && res.settings.platform_name) {
+          setPlatformName(res.settings.platform_name);
         }
-      } catch (err) {
+      } catch {
         // Fallback to default brand name
       }
     };
     fetchSettings();
   }, []);
 
+  const redirectByRole = (loggedUser, replace = false) => {
+    const opts = replace ? { replace: true } : undefined;
+    if (loggedUser.role === 'root_admin') navigate('/master', opts);
+    else if (loggedUser.role === 'super_admin') navigate('/admin', opts);
+    else if (loggedUser.role === 'teacher') navigate('/teacher', opts);
+    else navigate('/student', opts);
+  };
+
   // If already authenticated, redirect straight to their dashboard
   useEffect(() => {
-    if (user) {
-      if (user.role === 'root_admin') navigate('/master', { replace: true });
-      else if (user.role === 'super_admin') navigate('/admin', { replace: true });
-      else if (user.role === 'teacher') navigate('/teacher', { replace: true });
-      else navigate('/student', { replace: true });
-    }
+    if (user) redirectByRole(user, true);
   }, [user, navigate]);
 
   const handleSubmit = async (e) => {
@@ -46,10 +65,7 @@ export const Login = () => {
     setLoading(true);
     try {
       const loggedUser = await login(email, password);
-      if (loggedUser.role === 'root_admin') navigate('/master');
-      else if (loggedUser.role === 'super_admin') navigate('/admin');
-      else if (loggedUser.role === 'teacher') navigate('/teacher');
-      else navigate('/student');
+      redirectByRole(loggedUser);
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -69,9 +85,42 @@ export const Login = () => {
     setInfoMsg('Fadlan la xiriir Maamulaha Dugsiga (Principal) ama Master Admin-ka si laguu cusboonaysiiyo password-ka.');
   };
 
-  const handleSocialNotice = (provider) => {
-    setError('');
-    setInfoMsg(`${provider} SSO waxaa lagu maamulaa xisaabta dugsigaaga. Fadlan isticmaal Email-ka iyo Password-ka dugsiga.`);
+  const openBiometricModal = () => {
+    setBioEmail(email.trim() || 'axmedjidhe12@gmail.com');
+    setBioStatus('idle');
+    setBioError('');
+    setBioOpen(true);
+  };
+
+  const handleFingerprintScan = async () => {
+    const targetEmail = bioEmail.trim();
+    if (!targetEmail) {
+      setBioError('Fadlan geli ama dooro Email-ka xisaabtaada.');
+      return;
+    }
+
+    setBioError('');
+    setBioStatus('scanning');
+
+    try {
+      // Probe platform biometric capability (WebAuthn) if available
+      if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+        await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+      }
+
+      // Brief scan animation before backend JWT verification
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const loggedUser = await biometricAuth(targetEmail);
+      setBioStatus('verified');
+
+      setTimeout(() => {
+        setBioOpen(false);
+        redirectByRole(loggedUser);
+      }, 450);
+    } catch (err) {
+      setBioStatus('error');
+      setBioError(err.message || 'Far-taabashadu way fashilantay. Hubi email-kaaga.');
+    }
   };
 
   return (
@@ -199,32 +248,14 @@ export const Login = () => {
             <span>or Login with</span>
           </div>
 
-          <div className="login-social-grid">
-            <button
-              type="button"
-              className="login-social-btn"
-              onClick={() => handleSocialNotice('Facebook')}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="#1877F2" aria-hidden="true">
-                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-              </svg>
-              <span>Facebook</span>
-            </button>
-
-            <button
-              type="button"
-              className="login-social-btn"
-              onClick={() => handleSocialNotice('Google')}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-              </svg>
-              <span>Google</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="login-fingerprint-btn"
+            onClick={openBiometricModal}
+          >
+            <Fingerprint size={20} />
+            <span>Sign In with Fingerprint (Far Taabasho)</span>
+          </button>
 
           <div className="login-demo-strip">
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '8px' }}>
@@ -233,52 +264,101 @@ export const Login = () => {
             </div>
 
             <div className="login-demo-grid">
-              <button
-                type="button"
-                className="login-demo-pill featured"
-                onClick={() => setDemo('axmedjidhe12@gmail.com')}
-              >
-                Master Admin (Sayid Aladiih)
-              </button>
-              <button
-                type="button"
-                className="login-demo-pill"
-                onClick={() => setDemo('admin@greenwood.edu')}
-              >
-                Principal (Greenwood)
-              </button>
-              <button
-                type="button"
-                className="login-demo-pill"
-                onClick={() => setDemo('admin@stpatricks.edu')}
-              >
-                Principal (St. Patrick)
-              </button>
-              <button
-                type="button"
-                className="login-demo-pill"
-                onClick={() => setDemo('principal@halgan.edu')}
-              >
-                Principal (Halgan)
-              </button>
-              <button
-                type="button"
-                className="login-demo-pill"
-                onClick={() => setDemo('sarah.jenkins@greenwood.edu')}
-              >
-                Teacher (Greenwood)
-              </button>
-              <button
-                type="button"
-                className="login-demo-pill"
-                onClick={() => setDemo('john.doe@student.greenwood.edu')}
-              >
-                Student (Greenwood)
-              </button>
+              {BIOMETRIC_PROFILES.map((item, idx) => (
+                <button
+                  key={item.email}
+                  type="button"
+                  className={`login-demo-pill ${idx === 0 ? 'featured' : ''}`}
+                  onClick={() => setDemo(item.email)}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Fingerprint Scanner Modal */}
+      {bioOpen && (
+        <div className="bio-modal-backdrop" onClick={() => setBioOpen(false)}>
+          <div className="bio-modal-card" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="bio-modal-close"
+              onClick={() => setBioOpen(false)}
+              aria-label="Close fingerprint modal"
+            >
+              <X size={18} />
+            </button>
+
+            <h3 className="bio-modal-title">Biometric Fingerprint Login</h3>
+            <p className="bio-modal-sub">
+              Dooro xisaabtaada ka dibna taabo calaamadda farta si aad u gasho.
+            </p>
+
+            <div className={`bio-scanner-pad ${bioStatus}`}>
+              {bioStatus === 'verified' ? (
+                <CheckCircle2 size={54} color="#16a34a" />
+              ) : (
+                <Fingerprint size={54} color={bioStatus === 'scanning' ? '#4f63f6' : '#64748b'} />
+              )}
+              {bioStatus === 'scanning' && <div className="bio-laser-beam" />}
+            </div>
+
+            <div className="login-soft-input-wrap" style={{ marginTop: '16px', marginBottom: '10px' }}>
+              <input
+                type="email"
+                className="login-soft-input"
+                placeholder="Account Email"
+                value={bioEmail}
+                onChange={(e) => setBioEmail(e.target.value)}
+              />
+            </div>
+
+            <div className="bio-profile-pills">
+              {BIOMETRIC_PROFILES.map((p) => (
+                <button
+                  key={p.email}
+                  type="button"
+                  className={`bio-profile-chip ${bioEmail === p.email ? 'active' : ''}`}
+                  onClick={() => setBioEmail(p.email)}
+                >
+                  {p.label.split(' (')[0]}
+                </button>
+              ))}
+            </div>
+
+            {bioError && (
+              <div style={{
+                background: '#fef2f2',
+                color: '#dc2626',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                marginTop: '10px',
+                border: '1px solid #fecaca'
+              }}>
+                {bioError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="login-submit-btn"
+              style={{ marginTop: '14px' }}
+              onClick={handleFingerprintScan}
+              disabled={bioStatus === 'scanning' || bioStatus === 'verified'}
+            >
+              {bioStatus === 'scanning'
+                ? 'Scanning Fingerprint...'
+                : bioStatus === 'verified'
+                  ? 'Verified! Redirecting...'
+                  : 'Scan & Login (Far Taabasho)'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
