@@ -1,7 +1,8 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { School, LogOut, User as UserIcon, ShieldCheck } from 'lucide-react';
+import { LogOut } from 'lucide-react';
+import SomclassLogo, { SomclassIcon } from './SomclassLogo';
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
@@ -31,24 +32,24 @@ export const Navbar = () => {
       <div className="nav-inner">
         <div className="brand" onClick={handleBrandClick} style={{ cursor: 'pointer' }}>
           {user.role === 'root_admin' ? (
-            <div className="brand-icon" style={{ background: '#0f172a', color: '#38bdf8' }}>
-              <ShieldCheck size={20} />
-            </div>
-          ) : user.school_logo ? (
-            <img src={user.school_logo} alt={user.school_name} className="brand-logo" />
+            <SomclassLogo size={38} showSubtitle subtitleText="MASTER ADMINISTRATION" hideSubOnMobile />
           ) : (
-            <div className="brand-icon" style={{ background: user.school_theme_color || 'var(--primary)', color: '#fff' }}>
-              <School size={20} />
-            </div>
+            <>
+              {user.school_logo ? (
+                <img src={user.school_logo} alt={user.school_name} className="brand-logo" />
+              ) : (
+                <SomclassIcon size={38} />
+              )}
+              <div>
+                <span style={{ fontWeight: 700 }}>
+                  {user.school_name || 'SOMclass'}
+                </span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)', display: 'block' }}>
+                  {user.school_motto || 'Multi-Tenant System'}
+                </span>
+              </div>
+            </>
           )}
-          <div>
-            <span style={{ fontWeight: 700 }}>
-              {user.role === 'root_admin' ? 'SOMclass' : (user.school_name || 'SOMclass')}
-            </span>
-            <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)', display: 'block' }}>
-              {user.role === 'root_admin' ? 'Master Administration' : (user.school_motto || 'Multi-Tenant System')}
-            </span>
-          </div>
         </div>
 
         <div className="nav-user">

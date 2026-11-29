@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
+import SomclassLogo from '../components/SomclassLogo';
 import {
   School,
   ShieldCheck,
@@ -155,17 +156,7 @@ export const LandingPage = () => {
             onClick={() => scrollToSection('home')}
             style={{ cursor: 'pointer', minWidth: 0 }}
           >
-            <div className="brand-icon" style={{ background: settings.theme_color || 'var(--primary)', flexShrink: 0 }}>
-              <School size={22} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <span className="landing-brand-title" style={{ fontWeight: 800, fontSize: '1.15rem', color: '#0f172a', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {settings.platform_name || 'SOMclass'}
-              </span>
-              <span className="landing-brand-sub" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', fontWeight: 500 }}>
-                {settings.platform_motto || 'Enterprise Education Management'}
-              </span>
-            </div>
+            <SomclassLogo size={38} showSubtitle hideSubOnMobile />
           </div>
 
           <nav>
@@ -695,13 +686,8 @@ export const LandingPage = () => {
       <footer id="contact" className="landing-footer scroll-reveal">
         <div className="footer-inner">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-              <div style={{ background: settings.theme_color || 'var(--primary)', color: '#fff', padding: '8px', borderRadius: '8px', display: 'flex' }}>
-                <School size={20} />
-              </div>
-              <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#ffffff' }}>
-                {settings.platform_name || 'School Cloud Platform'}
-              </span>
+            <div style={{ marginBottom: '16px' }}>
+              <SomclassLogo size={38} onDark showSubtitle />
             </div>
             <p style={{ fontSize: '0.9rem', lineHeight: 1.6, maxWidth: '320px', color: '#94a3b8' }}>
               {settings.platform_tagline || 'Next-generation educational technology for modern academies and schools.'}

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { School, Eye, EyeOff, ArrowLeft, ShieldCheck, Fingerprint, X, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft, ShieldCheck, Fingerprint, X, CheckCircle2 } from 'lucide-react';
+import SomclassLogo from '../components/SomclassLogo';
 
 const BIOMETRIC_PROFILES = [
   { label: 'Master Admin (Sayid Aladiih)', email: 'axmedjidhe12@gmail.com' },
@@ -156,10 +157,7 @@ export const Login = () => {
         {/* Right Form Panel */}
         <div className="login-right-panel">
           <div className="login-brand-row">
-            <span className="login-brand-icon">
-              <School size={18} />
-            </span>
-            <span className="login-brand-name">{platformName}</span>
+            <SomclassLogo size={36} showSubtitle />
           </div>
 
           <h1 className="login-welcome-title">Welcome Back</h1>
