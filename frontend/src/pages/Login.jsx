@@ -2,17 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { Eye, EyeOff, ArrowLeft, ShieldCheck, Fingerprint, X, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft, Fingerprint, X, CheckCircle2 } from 'lucide-react';
 import SomclassLogo from '../components/SomclassLogo';
-
-const BIOMETRIC_PROFILES = [
-  { label: 'Master Admin (Sayid Aladiih)', email: 'axmedjidhe12@gmail.com' },
-  { label: 'Principal (Greenwood)', email: 'admin@greenwood.edu' },
-  { label: 'Principal (St. Patrick)', email: 'admin@stpatricks.edu' },
-  { label: 'Principal (Halgan)', email: 'principal@halgan.edu' },
-  { label: 'Teacher (Greenwood)', email: 'sarah.jenkins@greenwood.edu' },
-  { label: 'Student (Greenwood)', email: 'john.doe@student.greenwood.edu' }
-];
 
 export const Login = () => {
   const [email, setEmail] = useState('');
@@ -25,7 +16,7 @@ export const Login = () => {
 
   // Fingerprint modal states
   const [bioOpen, setBioOpen] = useState(false);
-  const [bioEmail, setBioEmail] = useState('axmedjidhe12@gmail.com');
+  const [bioEmail, setBioEmail] = useState('');
   const [bioStatus, setBioStatus] = useState('idle'); // idle | scanning | verified | error
   const [bioError, setBioError] = useState('');
 
@@ -74,20 +65,13 @@ export const Login = () => {
     }
   };
 
-  const setDemo = (demoEmail) => {
-    setError('');
-    setInfoMsg('');
-    setEmail(demoEmail);
-    setPassword('Password123!');
-  };
-
   const handleForgotPassword = () => {
     setError('');
     setInfoMsg('Fadlan la xiriir Maamulaha Dugsiga (Principal) ama Master Admin-ka si laguu cusboonaysiiyo password-ka.');
   };
 
   const openBiometricModal = () => {
-    setBioEmail(email.trim() || 'axmedjidhe12@gmail.com');
+    setBioEmail(email.trim());
     setBioStatus('idle');
     setBioError('');
     setBioOpen(true);
@@ -254,26 +238,6 @@ export const Login = () => {
             <Fingerprint size={20} />
             <span>Sign In with Fingerprint (Far Taabasho)</span>
           </button>
-
-          <div className="login-demo-strip">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '8px' }}>
-              <ShieldCheck size={14} color="#4f63f6" />
-              <span>Demo Accounts (Password: Password123!):</span>
-            </div>
-
-            <div className="login-demo-grid">
-              {BIOMETRIC_PROFILES.map((item, idx) => (
-                <button
-                  key={item.email}
-                  type="button"
-                  className={`login-demo-pill ${idx === 0 ? 'featured' : ''}`}
-                  onClick={() => setDemo(item.email)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -308,23 +272,10 @@ export const Login = () => {
               <input
                 type="email"
                 className="login-soft-input"
-                placeholder="Account Email"
+                placeholder="Geli Email-kaaga (Account Email)"
                 value={bioEmail}
                 onChange={(e) => setBioEmail(e.target.value)}
               />
-            </div>
-
-            <div className="bio-profile-pills">
-              {BIOMETRIC_PROFILES.map((p) => (
-                <button
-                  key={p.email}
-                  type="button"
-                  className={`bio-profile-chip ${bioEmail === p.email ? 'active' : ''}`}
-                  onClick={() => setBioEmail(p.email)}
-                >
-                  {p.label.split(' (')[0]}
-                </button>
-              ))}
             </div>
 
             {bioError && (
