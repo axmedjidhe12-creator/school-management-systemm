@@ -312,8 +312,8 @@ export const LandingPage = () => {
           </div>
         </div>
 
-        {/* Interactive Hero SaaS Mockup Preview */}
-        <div style={{ maxWidth: '1060px', margin: '52px auto 0', position: 'relative', zIndex: 1 }} className="scroll-reveal delay-300">
+        {/* Interactive Hero SaaS Mockup Preview — hidden on mobile */}
+        <div className="hero-mockup-wrap scroll-reveal delay-300">
           <div
             className="animate-float"
             style={{
