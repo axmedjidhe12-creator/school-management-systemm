@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   CheckSquare, Award, Users, Check, AlertCircle, Send, BookOpen,
   FileSpreadsheet, Table, Calculator, TrendingUp, Save, Search,
-  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown
+  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock
 } from 'lucide-react';
 
 export const TeacherDashboard = () => {
@@ -17,9 +17,9 @@ export const TeacherDashboard = () => {
   const [attendanceRecords, setAttendanceRecords] = useState({});
   const [actionMsg, setActionMsg] = useState('');
 
-  // Exam state
+  // Exam state - strictly locked to teacher's assigned subject
   const [exams, setExams] = useState([]);
-  const [spreadsheetSubject, setSpreadsheetSubject] = useState(user?.subject || 'Mathematics');
+  const spreadsheetSubject = user?.subject || 'Mathematics';
   const [spreadsheetTerm, setSpreadsheetTerm] = useState('Term 1 - 2026');
   const [spreadsheetScores, setSpreadsheetScores] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -325,15 +325,17 @@ export const TeacherDashboard = () => {
             {/* Excel Configuration Controls */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', background: '#f8fafc', padding: '14px', borderRadius: '8px', border: '1px solid var(--border)' }}>
               <div>
-                <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700 }}>Maadada (Subject):</label>
+                <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <Lock size={13} color="#047857" />
+                  <span>Maadadaada (Assigned Subject Only):</span>
+                </label>
                 <input
                   type="text"
                   className="form-input"
-                  style={{ fontWeight: 600 }}
+                  style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', cursor: 'not-allowed' }}
                   value={spreadsheetSubject}
-                  onChange={(e) => setSpreadsheetSubject(e.target.value)}
-                  placeholder="e.g. Mathematics, English, Biology"
-                  required
+                  readOnly
+                  title="Macallin kasta wuxuu xareyn karaa oo keliya dhibcaha maadadiisa"
                 />
               </div>
 
@@ -420,31 +422,40 @@ export const TeacherDashboard = () => {
             </div>
           </div>
 
-          {/* VIEW 1: EXCEL SPREADSHEET TABLE */}
+          {/* VIEW 1: CLASS LIST GRADEBOOK SHEET */}
           {excelViewMode === 'spreadsheet' && (
-            <div className="content-card">
+            <div className="class-list-sheet">
+              <div className="class-list-badge-wrap">
+                <span className="class-list-badge">Class List</span>
+              </div>
+
+              <div className="class-list-meta">
+                <div className="class-list-meta-item">
+                  <span className="class-list-meta-label">Teacher:</span>
+                  <span className="class-list-meta-line">{user?.full_name || 'Teacher'}</span>
+                </div>
+                <div className="class-list-meta-item">
+                  <span className="class-list-meta-label">Subject:</span>
+                  <span className="class-list-meta-line">{spreadsheetSubject}</span>
+                </div>
+              </div>
+
               <form onSubmit={handleSaveBatchSpreadsheet}>
-                <div className="table-responsive" style={{ border: '1px solid #cbd5e1', borderRadius: '8px', overflow: 'hidden' }}>
-                  <table style={{ margin: 0, borderCollapse: 'collapse', width: '100%' }}>
+                <div className="class-list-scroll">
+                  <table className="class-list-table">
                     <thead>
-                      <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1' }}>
-                        <th style={{ width: '48px', textAlign: 'center', color: '#475569', fontWeight: 700, padding: '10px 6px', background: '#e2e8f0', borderRight: '1px solid #cbd5e1' }}>
-                          #
-                        </th>
-                        <th style={{ width: '120px', padding: '10px 12px', borderRight: '1px solid #cbd5e1' }}>Admission No</th>
-                        <th style={{ minWidth: '180px', padding: '10px 12px', borderRight: '1px solid #cbd5e1' }}>Student Full Name</th>
-                        <th style={{ width: '160px', padding: '10px 12px', borderRight: '1px solid #cbd5e1', background: '#ecfdf5', color: '#065f46' }}>
-                          Score (0 - 100) ⚡
-                        </th>
-                        <th style={{ width: '130px', padding: '10px 12px', borderRight: '1px solid #cbd5e1', textAlign: 'center' }}>Grade</th>
-                        <th style={{ minWidth: '220px', padding: '10px 12px', borderRight: '1px solid #cbd5e1' }}>Teacher Remarks (Faallo)</th>
-                        <th style={{ width: '70px', padding: '10px 8px', textAlign: 'center' }}>Reset</th>
+                      <tr>
+                        <th className="class-list-name-th">Name</th>
+                        <th className="class-list-grid-th" style={{ width: '130px' }}>Score / 100</th>
+                        <th className="class-list-grid-th" style={{ width: '80px' }}>Grade</th>
+                        <th className="class-list-grid-th" style={{ minWidth: '200px' }}>Remarks (Faallo)</th>
+                        <th className="class-list-grid-th" style={{ width: '64px' }}>Reset</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredStudents.length === 0 ? (
                         <tr>
-                          <td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                          <td colSpan="5" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', background: '#ffffff' }}>
                             Ma jiro arday la helay. Fadlan dooro fasal kale ama hubi raadintaada.
                           </td>
                         </tr>
@@ -454,94 +465,59 @@ export const TeacherDashboard = () => {
                           const gradeInfo = getGradeInfo(currentData.points);
 
                           return (
-                            <tr
-                              key={s.student_id}
-                              style={{
-                                background: index % 2 === 0 ? '#ffffff' : '#f8fafc',
-                                borderBottom: '1px solid #e2e8f0'
-                              }}
-                            >
-                              {/* Row Number */}
-                              <td style={{ textAlign: 'center', background: '#f8fafc', color: '#64748b', fontWeight: 600, borderRight: '1px solid #cbd5e1', fontSize: '0.82rem' }}>
-                                {index + 1}
-                              </td>
-
-                              {/* Admission Number */}
-                              <td style={{ borderRight: '1px solid #e2e8f0', fontSize: '0.85rem' }}>
-                                <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
-                                  {s.admission_no}
-                                </code>
-                              </td>
-
-                              {/* Student Full Name */}
-                              <td style={{ borderRight: '1px solid #e2e8f0' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#dbeafe', color: '#1e40af', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700 }}>
-                                    {s.full_name?.charAt(0) || 'S'}
-                                  </div>
-                                  <div>
-                                    <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{s.full_name}</strong>
-                                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{s.email}</div>
-                                  </div>
+                            <tr key={s.student_id}>
+                              {/* Numbered Student Name Cell */}
+                              <td className="class-list-name-td">
+                                <span className="class-list-row-num">{index + 1}.</span>
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="class-list-student-name">{s.full_name}</div>
+                                  <div className="class-list-student-adm">{s.admission_no}</div>
                                 </div>
                               </td>
 
-                              {/* Score Input (Excel Cell) */}
-                              <td style={{ borderRight: '1px solid #e2e8f0', background: currentData.points !== '' ? '#f0fdf4' : 'inherit' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <input
-                                    ref={(el) => (scoreInputRefs.current[s.student_id] = el)}
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    step="0.5"
-                                    placeholder="0 - 100"
-                                    className="form-input"
-                                    value={currentData.points}
-                                    onChange={(e) => handleScoreChange(s.student_id, 'points', e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === 'ArrowDown') {
-                                        e.preventDefault();
-                                        const nextStudent = filteredStudents[index + 1];
-                                        if (nextStudent && scoreInputRefs.current[nextStudent.student_id]) {
-                                          scoreInputRefs.current[nextStudent.student_id].focus();
-                                          scoreInputRefs.current[nextStudent.student_id].select();
-                                        }
-                                      } else if (e.key === 'ArrowUp') {
-                                        e.preventDefault();
-                                        const prevStudent = filteredStudents[index - 1];
-                                        if (prevStudent && scoreInputRefs.current[prevStudent.student_id]) {
-                                          scoreInputRefs.current[prevStudent.student_id].focus();
-                                          scoreInputRefs.current[prevStudent.student_id].select();
-                                        }
+                              {/* Score Input Cell */}
+                              <td className="class-list-grid-td" style={{ background: currentData.points !== '' ? '#dcfce7' : '#eef7ff' }}>
+                                <input
+                                  ref={(el) => (scoreInputRefs.current[s.student_id] = el)}
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  step="0.5"
+                                  placeholder="0 - 100"
+                                  className="class-list-score-input"
+                                  value={currentData.points}
+                                  onChange={(e) => handleScoreChange(s.student_id, 'points', e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                                      e.preventDefault();
+                                      const nextStudent = filteredStudents[index + 1];
+                                      if (nextStudent && scoreInputRefs.current[nextStudent.student_id]) {
+                                        scoreInputRefs.current[nextStudent.student_id].focus();
+                                        scoreInputRefs.current[nextStudent.student_id].select();
                                       }
-                                    }}
-                                    style={{
-                                      fontFamily: 'monospace',
-                                      fontSize: '1rem',
-                                      fontWeight: 700,
-                                      padding: '6px 10px',
-                                      textAlign: 'right',
-                                      color: currentData.points !== '' ? '#047857' : '#0f172a',
-                                      borderColor: currentData.points !== '' ? '#10b981' : '#cbd5e1'
-                                    }}
-                                  />
-                                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>/100</span>
-                                </div>
+                                    } else if (e.key === 'ArrowUp') {
+                                      e.preventDefault();
+                                      const prevStudent = filteredStudents[index - 1];
+                                      if (prevStudent && scoreInputRefs.current[prevStudent.student_id]) {
+                                        scoreInputRefs.current[prevStudent.student_id].focus();
+                                        scoreInputRefs.current[prevStudent.student_id].select();
+                                      }
+                                    }
+                                  }}
+                                />
                               </td>
 
-                              {/* Calculated Grade Badge */}
-                              <td style={{ textAlign: 'center', borderRight: '1px solid #e2e8f0' }}>
+                              {/* Grade Cell */}
+                              <td className="class-list-grid-td" style={{ textAlign: 'center' }}>
                                 <span
                                   style={{
                                     display: 'inline-block',
-                                    padding: '3px 10px',
-                                    borderRadius: '12px',
+                                    padding: '2px 8px',
+                                    borderRadius: '10px',
                                     fontWeight: 700,
-                                    fontSize: '0.8rem',
+                                    fontSize: '0.78rem',
                                     background: gradeInfo.bg,
-                                    color: gradeInfo.color,
-                                    border: `1px solid ${gradeInfo.color}30`
+                                    color: gradeInfo.color
                                   }}
                                   title={gradeInfo.label}
                                 >
@@ -550,24 +526,23 @@ export const TeacherDashboard = () => {
                               </td>
 
                               {/* Remarks Cell */}
-                              <td style={{ borderRight: '1px solid #e2e8f0' }}>
+                              <td className="class-list-grid-td">
                                 <input
                                   type="text"
-                                  className="form-input"
-                                  placeholder="Faallada ardaygan..."
+                                  className="class-list-remark-input"
+                                  placeholder="Faallo..."
                                   value={currentData.remarks}
                                   onChange={(e) => handleScoreChange(s.student_id, 'remarks', e.target.value)}
-                                  style={{ fontSize: '0.82rem', padding: '6px 10px' }}
                                 />
                               </td>
 
-                              {/* Reset Button */}
-                              <td style={{ textAlign: 'center' }}>
+                              {/* Reset Cell */}
+                              <td className="class-list-grid-td" style={{ textAlign: 'center' }}>
                                 <button
                                   type="button"
                                   onClick={() => handleScoreChange(s.student_id, 'points', '')}
                                   className="btn btn-outline btn-sm"
-                                  style={{ padding: '2px 6px', fontSize: '0.75rem', color: 'var(--text-muted)' }}
+                                  style={{ padding: '2px 7px', fontSize: '0.75rem', color: '#475569', background: '#ffffff' }}
                                   title="Nadiifi safkan"
                                 >
                                   x

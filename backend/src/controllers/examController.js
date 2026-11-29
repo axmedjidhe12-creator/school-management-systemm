@@ -37,6 +37,12 @@ const getExams = async (req, res, next) => {
       }
     }
 
+    // If Teacher role with assigned subject, restrict view strictly to their own subject
+    if (req.user.role === 'teacher' && req.user.subject) {
+      query += ` AND LOWER(e.subject) = LOWER(?)`;
+      params.push(req.user.subject.trim());
+    }
+
     if (term) {
       query += ` AND e.term = ?`;
       params.push(term);
@@ -109,8 +115,12 @@ const recordBatchExams = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const { subject, term, scores, notify_students } = req.body;
+    const effectiveSubject =
+      req.user.role === 'teacher' && req.user.subject
+        ? req.user.subject.trim()
+        : (subject ? subject.trim() : '');
 
-    if (!subject || !term || !Array.isArray(scores)) {
+    if (!effectiveSubject || !term || !Array.isArray(scores)) {
       return res.status(400).json({
         success: false,
         message: 'subject, term, and scores array are required.'
@@ -135,7 +145,7 @@ const recordBatchExams = async (req, res, next) => {
       const [existing] = await connection.query(
         `SELECT id FROM exams_performance 
          WHERE school_id = ? AND student_id = ? AND subject = ? AND term = ? AND deleted_at IS NULL`,
-        [schoolId, studentId, subject.trim(), term.trim()]
+        [schoolId, studentId, effectiveSubject, term.trim()]
       );
 
       if (existing.length > 0) {
@@ -149,7 +159,7 @@ const recordBatchExams = async (req, res, next) => {
         await connection.query(
           `INSERT INTO exams_performance (school_id, student_id, subject, points, term, remarks)
            VALUES (?, ?, ?, ?, ?, ?)`,
-          [schoolId, studentId, subject.trim(), pointsNum, term.trim(), remarksText]
+          [schoolId, studentId, effectiveSubject, pointsNum, term.trim(), remarksText]
         );
       }
       processedCount++;

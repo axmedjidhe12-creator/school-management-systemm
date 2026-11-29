@@ -14,7 +14,7 @@ const verifyToken = async (req, res, next) => {
 
     // Verify user exists and is active (soft-delete check)
     const [rows] = await pool.query(
-      `SELECT u.id, u.school_id, u.full_name, u.email, u.role, s.school_name,
+      `SELECT u.id, u.school_id, u.full_name, u.email, u.role, u.subject, s.school_name,
               st.id AS student_id, st.class_id, st.admission_no
        FROM users u
        JOIN schools s ON s.id = u.school_id

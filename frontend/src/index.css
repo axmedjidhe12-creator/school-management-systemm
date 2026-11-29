@@ -1779,3 +1779,190 @@ tr:hover td {
     grid-column: span 1;
   }
 }
+
+/* ==========================================================================
+   TEACHER CLASS LIST GRADEBOOK SHEET
+   ========================================================================== */
+.class-list-sheet {
+  background: #fffdf4;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 24px 20px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+.class-list-badge-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.class-list-badge {
+  display: inline-block;
+  background: #a7d7c5;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 10px;
+  padding: 6px 32px;
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+.class-list-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+
+.class-list-meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.class-list-meta-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+}
+
+.class-list-meta-line {
+  flex: 1;
+  border-bottom: 1.5px solid #334155;
+  padding-bottom: 2px;
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 0.95rem;
+}
+
+.class-list-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1.5px solid #334155;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.class-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+}
+
+.class-list-name-th {
+  background: #a7d7c5;
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 0.92rem;
+  padding: 10px 14px;
+  text-align: center;
+  border-right: 1px solid #334155;
+  border-bottom: 1.5px solid #334155;
+  min-width: 220px;
+}
+
+.class-list-grid-th {
+  background: #fffdf4;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 10px 10px;
+  text-align: center;
+  border-right: 1px solid #475569;
+  border-bottom: 1.5px solid #334155;
+}
+
+.class-list-grid-th:last-child {
+  border-right: none;
+}
+
+.class-list-name-td {
+  background: #eef7ff;
+  border-right: 1px solid #334155;
+  border-bottom: 1px solid #475569;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.class-list-row-num {
+  font-weight: 800;
+  color: #0f172a;
+  font-size: 0.88rem;
+  min-width: 24px;
+}
+
+.class-list-student-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #0f172a;
+  border-bottom: 1px solid #94a3b8;
+  padding-bottom: 1px;
+}
+
+.class-list-student-adm {
+  font-size: 0.72rem;
+  color: #475569;
+}
+
+.class-list-grid-td {
+  background: #eef7ff;
+  border-right: 1px solid #475569;
+  border-bottom: 1px solid #475569;
+  padding: 6px 8px;
+}
+
+.class-list-grid-td:last-child {
+  border-right: none;
+}
+
+.class-list-score-input {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+  color: #0f172a;
+  outline: none;
+}
+
+.class-list-score-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+.class-list-remark-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #94a3b8;
+  padding: 4px 6px;
+  font-size: 0.84rem;
+  color: #0f172a;
+  outline: none;
+  font-family: inherit;
+}
+
+.class-list-remark-input:focus {
+  border-bottom-color: #2563eb;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+@media (max-width: 640px) {
+  .class-list-sheet {
+    padding: 16px 12px;
+  }
+  .class-list-meta {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
