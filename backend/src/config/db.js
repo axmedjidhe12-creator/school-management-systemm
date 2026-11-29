@@ -9,7 +9,7 @@ const pool = mysql.createPool({
   port: Number(process.env.MYSQLPORT || process.env.MYSQL_PORT || process.env.DB_PORT || 3306),
   user: process.env.MYSQLUSER || process.env.MYSQL_USER || process.env.DB_USER || 'root',
   password: process.env.MYSQLPASSWORD !== undefined ? process.env.MYSQLPASSWORD : (process.env.MYSQL_PASSWORD || process.env.DB_PASSWORD || ''),
-  database: process.env.MYSQLDATABASE || process.env.MYSQL_DB || process.env.DB_NAME || 'school_management_db',
+  database: process.env.MYSQL_DATABASE || process.env.MYSQLDATABASE || process.env.MYSQL_DB || process.env.DB_NAME || 'defaultdb',
   waitForConnections: true,
   connectionLimit: 15,
   queueLimit: 0,
