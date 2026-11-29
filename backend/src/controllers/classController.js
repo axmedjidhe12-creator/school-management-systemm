@@ -4,18 +4,28 @@ const pool = require('../config/db');
 const getClasses = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
+    const role = req.user.role;
+    const userId = req.user.id;
 
-    const [classes] = await pool.query(
-      `SELECT c.id, c.school_id, c.class_name, c.teacher_id,
-              u.full_name AS teacher_name, u.email AS teacher_email,
-              (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.deleted_at IS NULL) AS student_count
-       FROM classes c
-       LEFT JOIN users u ON u.id = c.teacher_id AND u.deleted_at IS NULL
-       WHERE c.school_id = ? AND c.deleted_at IS NULL
-       ORDER BY c.class_name ASC`,
-      [schoolId]
-    );
+    let query = `
+      SELECT c.id, c.school_id, c.class_name, c.teacher_id,
+             u.full_name AS teacher_name, u.email AS teacher_email,
+             (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.deleted_at IS NULL) AS student_count
+      FROM classes c
+      LEFT JOIN users u ON u.id = c.teacher_id AND u.deleted_at IS NULL
+      WHERE c.school_id = ? AND c.deleted_at IS NULL
+    `;
+    const params = [schoolId];
 
+    // Teachers can only see their own assigned class(es)
+    if (role === 'teacher') {
+      query += ` AND c.teacher_id = ?`;
+      params.push(userId);
+    }
+
+    query += ` ORDER BY c.class_name ASC`;
+
+    const [classes] = await pool.query(query, params);
     res.json({ success: true, classes });
   } catch (error) {
     next(error);

@@ -26,6 +26,8 @@ const getTeachers = async (req, res, next) => {
 const getStudents = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
+    const role = req.user.role;
+    const userId = req.user.id;
     const { class_id } = req.query;
 
     let query = `
@@ -44,6 +46,12 @@ const getStudents = async (req, res, next) => {
     if (class_id) {
       query += ` AND st.class_id = ?`;
       params.push(class_id);
+    }
+
+    // Teachers can only see students in THEIR assigned class
+    if (role === 'teacher') {
+      query += ` AND c.teacher_id = ?`;
+      params.push(userId);
     }
 
     query += ` ORDER BY c.class_name ASC, u.full_name ASC`;
