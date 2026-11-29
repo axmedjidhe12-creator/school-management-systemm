@@ -140,10 +140,10 @@ export const LandingPage = () => {
       {/* Top Announcement Bar */}
       {settings.banner_announcement && (
         <div className="landing-announcement">
-          <Sparkles size={14} color="#38bdf8" />
+          <Sparkles size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
           <span>{settings.banner_announcement}</span>
-          <span style={{ opacity: 0.4 }}>|</span>
-          <strong>Cloud Multi-Tenant SaaS v2.0</strong>
+          <span className="landing-announcement-extra" style={{ opacity: 0.4 }}>|</span>
+          <strong className="landing-announcement-extra">Cloud Multi-Tenant SaaS v2.0</strong>
         </div>
       )}
 
@@ -153,16 +153,16 @@ export const LandingPage = () => {
           <div
             className="brand"
             onClick={() => scrollToSection('home')}
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: 'pointer', minWidth: 0 }}
           >
-            <div className="brand-icon" style={{ background: settings.theme_color || 'var(--primary)' }}>
+            <div className="brand-icon" style={{ background: settings.theme_color || 'var(--primary)', flexShrink: 0 }}>
               <School size={22} />
             </div>
-            <div>
-              <span style={{ fontWeight: 800, fontSize: '1.15rem', color: '#0f172a' }}>
-                {settings.platform_name || 'School Cloud Platform'}
+            <div style={{ minWidth: 0 }}>
+              <span className="landing-brand-title" style={{ fontWeight: 800, fontSize: '1.15rem', color: '#0f172a', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {settings.platform_name || 'SOMclass'}
               </span>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', fontWeight: 500 }}>
+              <span className="landing-brand-sub" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', fontWeight: 500 }}>
                 {settings.platform_motto || 'Enterprise Education Management'}
               </span>
             </div>
@@ -198,40 +198,18 @@ export const LandingPage = () => {
             </ul>
           </nav>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div className="landing-header-actions">
             <button
               onClick={handlePortalEntry}
-              className="btn btn-primary"
-              style={{
-                padding: '9px 18px',
-                fontSize: '0.9rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)'
-              }}
+              className="btn btn-primary landing-header-btn"
             >
-              {user ? (
-                <>
-                  <span>Open Dashboard</span>
-                  <ArrowRight size={16} />
-                </>
-              ) : (
-                <>
-                  <span>Portal Login</span>
-                  <ArrowRight size={16} />
-                </>
-              )}
+              <span>{user ? 'Dashboard' : 'Portal Login'}</span>
+              <ArrowRight size={15} />
             </button>
             {user && (
               <button
                 onClick={logout}
-                className="btn btn-outline"
-                style={{
-                  padding: '9px 14px',
-                  fontSize: '0.86rem',
-                  fontWeight: 600,
-                  borderRadius: '8px'
-                }}
+                className="btn btn-outline landing-header-logout"
               >
                 Logout
               </button>
