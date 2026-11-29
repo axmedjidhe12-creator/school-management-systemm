@@ -1591,10 +1591,17 @@ tr:hover td {
   }
   .login-left-panel {
     min-height: auto;
-    padding: 28px 24px;
+    padding: 24px 20px 20px;
   }
   .login-illustration-wrap {
-    display: none;
+    display: flex;
+    margin-top: 16px;
+  }
+  .login-illustration-img {
+    min-height: 190px;
+    max-height: 220px;
+    object-fit: cover;
+    object-position: center 20%;
   }
   .login-right-panel {
     padding: 24px 18px;
