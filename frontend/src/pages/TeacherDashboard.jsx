@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { printTableReport } from '../utils/printTableReport';
 import {
   CheckSquare, Award, Users, Check, AlertCircle, Send, BookOpen,
   FileSpreadsheet, Table, Calculator, TrendingUp, Save, Search,
-  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock
+  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock, Printer
 } from 'lucide-react';
 
 const EXAM_COMPONENTS = [
@@ -362,7 +363,39 @@ export const TeacherDashboard = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline"
+                  onClick={() => {
+                    const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Class';
+                    printTableReport({
+                      title: `${selectedClassName} — ${spreadsheetSubject} Grade Sheet`,
+                      subtitle: `Teacher: ${user?.full_name || 'Teacher'} • Term: ${spreadsheetTerm}`,
+                      columns: ['#', 'Student Name', 'Admission No', 'Exam 1 (20)', 'Exam 2 (20)', 'Book Eval (10)', 'Final (50)', 'Total / 100', 'Grade', 'Remarks'],
+                      rows: filteredStudents.map((s, idx) => {
+                        const d = spreadsheetScores[s.student_id] || emptyScoreRow();
+                        const tot = computeRowTotal(d);
+                        const g = getGradeInfo(tot);
+                        return [
+                          idx + 1,
+                          s.full_name,
+                          s.admission_no,
+                          d.exam1_marks || '-',
+                          d.exam2_marks || '-',
+                          d.book_evaluation || '-',
+                          d.final_marks || '-',
+                          tot !== '' ? tot : '-',
+                          g.grade,
+                          d.remarks || ''
+                        ];
+                      })
+                    });
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Printer size={14} /> Print Sheet
+                </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${excelViewMode === 'spreadsheet' ? 'btn-primary' : 'btn-outline'}`}
@@ -679,9 +712,38 @@ export const TeacherDashboard = () => {
           {/* VIEW 2: HISTORICAL SAVED RECORDS TABLE */}
           {excelViewMode === 'history' && (
             <div className="content-card">
-              <div className="card-header">
+              <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
                 <h3 className="card-title">Dhammaan Dhibcaha Horay Loo Xareeyay (Saved Exam Records)</h3>
-                <span className="badge badge-paid">{exams.length} Records</span>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      printTableReport({
+                        title: 'Saved Exam Records',
+                        subtitle: `Teacher: ${user?.full_name || 'Teacher'} • Subject: ${spreadsheetSubject}`,
+                        columns: ['#', 'Admission No', 'Student Name', 'Subject', 'Exam 1 (20)', 'Exam 2 (20)', 'Book (10)', 'Final (50)', 'Total / 100', 'Grade', 'Term', 'Remarks'],
+                        rows: exams.map((ex, i) => [
+                          i + 1,
+                          ex.admission_no,
+                          ex.student_name,
+                          ex.subject,
+                          ex.exam1_marks ?? '-',
+                          ex.exam2_marks ?? '-',
+                          ex.book_evaluation ?? '-',
+                          ex.final_marks ?? '-',
+                          ex.points,
+                          getGradeInfo(ex.points).grade,
+                          ex.term,
+                          ex.remarks || ''
+                        ])
+                      })
+                    }
+                  >
+                    <Printer size={14} /> Print
+                  </button>
+                  <span className="badge badge-paid">{exams.length} Records</span>
+                </div>
               </div>
               <div className="table-responsive">
                 <table>
@@ -753,7 +815,27 @@ export const TeacherDashboard = () => {
                 Marking a student <strong>Absent</strong> immediately triggers an automated SendGrid absence email alert.
               </p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Class';
+                  printTableReport({
+                    title: `${selectedClassName} — Daily Attendance`,
+                    subtitle: `Date: ${date} • Teacher: ${user?.full_name || 'Teacher'}`,
+                    columns: ['#', 'Admission No', 'Student Name', 'Status'],
+                    rows: students.map((s, i) => [
+                      i + 1,
+                      s.admission_no,
+                      s.full_name,
+                      (attendanceRecords[s.student_id] || 'present').toUpperCase()
+                    ])
+                  });
+                }}
+              >
+                <Printer size={14} /> Print Attendance
+              </button>
               <label style={{ fontSize: '0.85rem', fontWeight: 600 }}>Date:</label>
               <input
                 type="date"
@@ -832,8 +914,29 @@ export const TeacherDashboard = () => {
       {/* TAB 3: ROSTER */}
       {activeTab === 'roster' && (
         <div className="content-card">
-          <div className="card-header">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
             <h3 className="card-title">Student Class List</h3>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Class';
+                printTableReport({
+                  title: `${selectedClassName} — Student Roster`,
+                  subtitle: `Teacher: ${user?.full_name || 'Teacher'}`,
+                  columns: ['#', 'Admission No', 'Student Name', 'Email', 'Enrolled On'],
+                  rows: students.map((s, i) => [
+                    i + 1,
+                    s.admission_no,
+                    s.full_name,
+                    s.email,
+                    new Date(s.created_at).toLocaleDateString()
+                  ])
+                });
+              }}
+            >
+              <Printer size={14} /> Print Roster
+            </button>
           </div>
           <div className="table-responsive">
             <table>

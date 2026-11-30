@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Award, CalendarCheck, DollarSign, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
+import { printTableReport } from '../utils/printTableReport';
+import { Award, CalendarCheck, DollarSign, CheckCircle2, AlertTriangle, Clock, Printer } from 'lucide-react';
 
 export const StudentPortal = () => {
   const { user } = useAuth();
@@ -114,9 +115,35 @@ export const StudentPortal = () => {
 
       {/* Section 1: Academic Performance & Exam Points */}
       <div className="content-card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
           <h3 className="card-title">Exam Points & Performance Evaluations</h3>
-          <span className="badge badge-paid">Official Records</span>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() =>
+                printTableReport({
+                  title: `${user.full_name} — Academic Exam Report`,
+                  subtitle: `Admission No: ${user.admission_no || '-'} • Class: ${user.class_name || '-'}`,
+                  columns: ['#', 'Subject', 'Term', 'Exam 1 (20)', 'Exam 2 (20)', 'Book Eval (10)', 'Final (50)', 'Total / 100', 'Remarks'],
+                  rows: exams.map((ex, i) => [
+                    i + 1,
+                    ex.subject,
+                    ex.term,
+                    ex.exam1_marks ?? '-',
+                    ex.exam2_marks ?? '-',
+                    ex.book_evaluation ?? '-',
+                    ex.final_marks ?? '-',
+                    ex.points,
+                    ex.remarks || ''
+                  ])
+                })
+              }
+            >
+              <Printer size={14} /> Print Results
+            </button>
+            <span className="badge badge-paid">Official Records</span>
+          </div>
         </div>
         <div className="table-responsive">
           <table>
@@ -168,11 +195,32 @@ export const StudentPortal = () => {
 
       {/* Section 2: Attendance History */}
       <div className="content-card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
           <h3 className="card-title">Daily Attendance History</h3>
-          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            Present: {presentCount} • Absent: {absentCount} • Late: {lateCount}
-          </span>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() =>
+                printTableReport({
+                  title: `${user.full_name} — Attendance History`,
+                  subtitle: `Admission No: ${user.admission_no || '-'} • Present: ${presentCount}, Absent: ${absentCount}, Late: ${lateCount}`,
+                  columns: ['#', 'Date', 'Status', 'Notice Status'],
+                  rows: attendance.map((a, i) => [
+                    i + 1,
+                    new Date(a.date).toLocaleDateString(),
+                    (a.status || '').toUpperCase(),
+                    a.status === 'absent' ? 'Automated Absence Email Dispatched' : 'Recorded'
+                  ])
+                })
+              }
+            >
+              <Printer size={14} /> Print Attendance
+            </button>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              Present: {presentCount} • Absent: {absentCount} • Late: {lateCount}
+            </span>
+          </div>
         </div>
         <div className="table-responsive">
           <table>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printEmailLogsReport } from '../utils/printEmailLogs';
+import { printTableReport } from '../utils/printTableReport';
 import {
   Building2, Palette, Wrench, ShieldCheck, Activity, Database, Server,
   Plus, CheckCircle, RefreshCw, Send, Check, Edit2, Trash2, Upload,
@@ -495,9 +496,33 @@ export const PlatformMasterDashboard = () => {
                   Operational metrics across all active tenant institutions
                 </p>
               </div>
-              <button className="btn btn-primary btn-sm" onClick={handleOpenCreateSchool}>
-                <Plus size={16} /> Register New School
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() =>
+                    printTableReport({
+                      title: 'Platform Master — Registered Schools Directory',
+                      columns: ['#', 'School Name', 'School Email', 'Messaging / Phone', 'Address', 'Students', 'Teachers', 'Total Collected'],
+                      rows: schools.map((s, i) => [
+                        i + 1,
+                        s.school_name,
+                        s.school_email || '-',
+                        s.messaging_number || s.phone || '-',
+                        s.address || '-',
+                        s.total_students || 0,
+                        s.total_teachers || 0,
+                        `$${Number(s.total_collected || 0).toFixed(2)}`
+                      ])
+                    })
+                  }
+                >
+                  <Printer size={15} /> Print Schools
+                </button>
+                <button className="btn btn-primary btn-sm" onClick={handleOpenCreateSchool}>
+                  <Plus size={16} /> Register New School
+                </button>
+              </div>
             </div>
 
             <div className="table-responsive">

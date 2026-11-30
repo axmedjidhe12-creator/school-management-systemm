@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printEmailLogsReport } from '../utils/printEmailLogs';
+import { printTableReport } from '../utils/printTableReport';
 import {
   Users, BookOpen, GraduationCap, DollarSign, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer
@@ -574,6 +575,24 @@ export const SuperAdminDashboard = () => {
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      printTableReport({
+                        title: `${schoolInfo.school_name || 'School'} — Grades 1–12 Summary`,
+                        columns: ['#', 'Grade', 'Sections', 'Total Enrolled Students'],
+                        rows: gradeGroups.map((g, i) => [
+                          i + 1,
+                          g.gradeName,
+                          g.sections.length,
+                          g.totalStudents
+                        ])
+                      })
+                    }
+                  >
+                    <Printer size={15} /> Print
+                  </button>
                   <button className="btn btn-outline btn-sm" onClick={handleSeedStandardGrades}>
                     <Plus size={15} /> Ensure 12 Grades (A/B/C)
                   </button>
@@ -640,17 +659,37 @@ export const SuperAdminDashboard = () => {
                     {selectedGradeView} — Sections
                   </h3>
                 </div>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setEditingClassId(null);
-                    setNewClassName(selectedGradeView !== 'Other Classes' ? `${selectedGradeView}-` : '');
-                    setNewClassTeacher('');
-                    setShowClassModal(true);
-                  }}
-                >
-                  <Plus size={16} /> New Section
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      printTableReport({
+                        title: `${schoolInfo.school_name || 'School'} — ${selectedGradeView} Sections`,
+                        columns: ['#', 'Section / Class Name', 'Assigned Form Master', 'Enrolled Students'],
+                        rows: activeGradeSections.map((c, i) => [
+                          i + 1,
+                          c.class_name,
+                          c.teacher_name || 'Unassigned',
+                          c.student_count
+                        ])
+                      })
+                    }
+                  >
+                    <Printer size={15} /> Print
+                  </button>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setEditingClassId(null);
+                      setNewClassName(selectedGradeView !== 'Other Classes' ? `${selectedGradeView}-` : '');
+                      setNewClassTeacher('');
+                      setShowClassModal(true);
+                    }}
+                  >
+                    <Plus size={16} /> New Section
+                  </button>
+                </div>
               </div>
 
               <div className="table-responsive">
@@ -716,9 +755,31 @@ export const SuperAdminDashboard = () => {
                   Manage subjects taught, assigned classes, form master roles, and profile photos.
                 </p>
               </div>
-              <button className="btn btn-primary btn-sm" onClick={handleOpenNewTeacherModal}>
-                <Plus size={16} /> Add Teacher
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() =>
+                    printTableReport({
+                      title: `${schoolInfo.school_name || 'School'} — Faculty Teachers List`,
+                      columns: ['#', 'Teacher Name', 'Email', 'Subject(s) Taught', 'Classes Taught', 'Form Master Class'],
+                      rows: teachers.map((t, i) => [
+                        i + 1,
+                        t.full_name,
+                        t.email,
+                        t.subject || 'N/A',
+                        t.assigned_classes || 'All classes',
+                        t.form_master_class_name || 'None'
+                      ])
+                    })
+                  }
+                >
+                  <Printer size={15} /> Print Teachers
+                </button>
+                <button className="btn btn-primary btn-sm" onClick={handleOpenNewTeacherModal}>
+                  <Plus size={16} /> Add Teacher
+                </button>
+              </div>
             </div>
             <div className="table-responsive">
               <table>
@@ -797,11 +858,33 @@ export const SuperAdminDashboard = () => {
 
           {/* Students Section */}
           <div className="content-card">
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
               <h3 className="card-title">Student Records</h3>
-              <button className="btn btn-primary btn-sm" onClick={handleOpenNewStudentModal}>
-                <Plus size={16} /> Register Student
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() =>
+                    printTableReport({
+                      title: `${schoolInfo.school_name || 'School'} — Student Directory`,
+                      columns: ['#', 'Student Name', 'Admission No', 'Enrolled Class', 'Email', 'Fee Status'],
+                      rows: students.map((s, i) => [
+                        i + 1,
+                        s.full_name,
+                        s.admission_no,
+                        s.class_name,
+                        s.email,
+                        (s.fee_status || 'unpaid').toUpperCase()
+                      ])
+                    })
+                  }
+                >
+                  <Printer size={15} /> Print Students
+                </button>
+                <button className="btn btn-primary btn-sm" onClick={handleOpenNewStudentModal}>
+                  <Plus size={16} /> Register Student
+                </button>
+              </div>
             </div>
             <div className="table-responsive">
               <table>
@@ -872,7 +955,31 @@ export const SuperAdminDashboard = () => {
               <h3 className="card-title">School Fee Inspection</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Track tuition balances, paid statuses, and dispatch receipts</p>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() =>
+                  printTableReport({
+                    title: `${schoolInfo.school_name || 'School'} — Tuition Fee Report`,
+                    subtitle: feeFilter ? `Filter: ${feeFilter.toUpperCase()}` : 'All Fee Statuses',
+                    columns: ['#', 'Student', 'Admission No', 'Class', 'Amount Due', 'Amount Paid', 'Remaining', 'Status', 'Due Date'],
+                    rows: fees.map((f, i) => [
+                      i + 1,
+                      f.student_name,
+                      f.admission_no,
+                      f.class_name,
+                      `$${Number(f.amount_due).toFixed(2)}`,
+                      `$${Number(f.amount_paid).toFixed(2)}`,
+                      `$${Number(f.balance).toFixed(2)}`,
+                      (f.status || '').toUpperCase(),
+                      new Date(f.due_date).toLocaleDateString()
+                    ])
+                  })
+                }
+              >
+                <Printer size={15} /> Print Fees
+              </button>
               <select
                 className="form-select"
                 style={{ width: 'auto' }}
