@@ -8,10 +8,12 @@ const getTeachers = async (req, res, next) => {
 
     const [teachers] = await pool.query(
       `SELECT u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.created_at,
-              c.id AS form_master_class_id, c.class_name AS form_master_class_name
+              MIN(c.id) AS form_master_class_id,
+              GROUP_CONCAT(DISTINCT c.class_name ORDER BY c.class_name SEPARATOR ', ') AS form_master_class_name
        FROM users u
        LEFT JOIN classes c ON c.teacher_id = u.id AND c.deleted_at IS NULL
        WHERE u.school_id = ? AND u.role = 'teacher' AND u.deleted_at IS NULL
+       GROUP BY u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.created_at
        ORDER BY u.full_name ASC`,
       [schoolId]
     );
