@@ -5,7 +5,7 @@ import { printEmailLogsReport } from '../utils/printEmailLogs';
 import { printTableReport } from '../utils/printTableReport';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
-  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer
+  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
 } from 'lucide-react';
 
 export const SuperAdminDashboard = () => {
@@ -15,6 +15,9 @@ export const SuperAdminDashboard = () => {
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentClassFilter, setStudentClassFilter] = useState('');
   const [fees, setFees] = useState([]);
   const [feeFilter, setFeeFilter] = useState('');
   const [emailLogs, setEmailLogs] = useState([]);
@@ -439,10 +442,16 @@ export const SuperAdminDashboard = () => {
           <GraduationCap size={16} /> Classes ({classes.length})
         </button>
         <button
-          className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
-          onClick={() => setActiveTab('users')}
+          className={`tab-btn ${activeTab === 'teachers' ? 'active' : ''}`}
+          onClick={() => setActiveTab('teachers')}
         >
-          <Users size={16} /> Teachers & Students
+          <Users size={16} /> Teachers ({teachers.length})
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'students' ? 'active' : ''}`}
+          onClick={() => setActiveTab('students')}
+        >
+          <GraduationCap size={16} /> Students ({students.length})
         </button>
         <button
           className={`tab-btn ${activeTab === 'fees' ? 'active' : ''}`}
@@ -743,19 +752,38 @@ export const SuperAdminDashboard = () => {
         </div>
       )}
 
-      {/* TAB 4: USERS (TEACHERS & STUDENTS - With Edit) */}
-      {activeTab === 'users' && (
-        <div>
-          {/* Teachers Section */}
-          <div className="content-card">
-            <div className="card-header">
+      {/* TAB 4A: TEACHERS (Dedicated, Clean Directory) */}
+      {activeTab === 'teachers' && (() => {
+        const q = teacherSearch.trim().toLowerCase();
+        const filteredTeachers = teachers.filter((t) =>
+          !q ||
+          t.full_name?.toLowerCase().includes(q) ||
+          t.email?.toLowerCase().includes(q) ||
+          t.subject?.toLowerCase().includes(q) ||
+          t.assigned_classes?.toLowerCase().includes(q)
+        );
+
+        return (
+          <div className="content-card" style={{ borderTop: '4px solid var(--primary)' }}>
+            <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
               <div>
-                <h3 className="card-title">Faculty Teachers & Subject Assignments</h3>
+                <h3 className="card-title">Faculty Teachers Directory</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                   Manage subjects taught, assigned classes, form master roles, and profile photos.
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ position: 'relative' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ paddingLeft: '30px', width: '210px', fontSize: '0.84rem' }}
+                    placeholder="Search teacher or subject..."
+                    value={teacherSearch}
+                    onChange={(e) => setTeacherSearch(e.target.value)}
+                  />
+                </div>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -763,7 +791,7 @@ export const SuperAdminDashboard = () => {
                     printTableReport({
                       title: `${schoolInfo.school_name || 'School'} — Faculty Teachers List`,
                       columns: ['#', 'Teacher Name', 'Email', 'Subject(s) Taught', 'Classes Taught', 'Form Master Class'],
-                      rows: teachers.map((t, i) => [
+                      rows: filteredTeachers.map((t, i) => [
                         i + 1,
                         t.full_name,
                         t.email,
@@ -781,86 +809,137 @@ export const SuperAdminDashboard = () => {
                 </button>
               </div>
             </div>
+
             <div className="table-responsive">
               <table>
                 <thead>
                   <tr>
-                    <th>Teacher / Photo</th>
+                    <th>Teacher</th>
                     <th>Email</th>
-                    <th>Subject(s) Taught</th>
+                    <th>Subject(s)</th>
                     <th>Classes Taught</th>
-                    <th>Form Master Class</th>
-                    <th>Actions</th>
+                    <th>Form Master</th>
+                    <th style={{ width: '150px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {teachers.map((t) => (
-                    <tr key={t.id}>
-                      <td>
-                        <div className="avatar-cell">
-                          {t.avatar_url ? (
-                            <img src={t.avatar_url} alt={t.full_name} className="avatar-img" />
-                          ) : (
-                            <div className="avatar-placeholder">{getInitials(t.full_name)}</div>
-                          )}
-                          <div>
-                            <strong>{t.full_name}</strong>
-                          </div>
-                        </div>
-                      </td>
-                      <td>{t.email}</td>
-                      <td>
-                        {t.subject ? (
-                          <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{t.subject}</span>
-                        ) : (
-                          <em style={{ color: 'var(--text-muted)' }}>No subject assigned</em>
-                        )}
-                      </td>
-                      <td>
-                        {t.assigned_classes ? (
-                          <span>{t.assigned_classes}</span>
-                        ) : (
-                          <em style={{ color: 'var(--text-muted)' }}>All classes</em>
-                        )}
-                      </td>
-                      <td>
-                        {t.form_master_class_name ? (
-                          <span className="badge badge-formmaster">
-                            Form Master: {t.form_master_class_name}
-                          </span>
-                        ) : (
-                          <em style={{ color: 'var(--text-muted)' }}>None</em>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            className="btn btn-outline btn-sm"
-                            onClick={() => handleOpenEditTeacherModal(t)}
-                          >
-                            <Edit2 size={13} /> Edit
-                          </button>
-                          <button
-                            className="btn btn-outline btn-sm"
-                            style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
-                            onClick={() => handleDeleteUser(t.id, t.full_name)}
-                          >
-                            <Trash2 size={13} /> Delete
-                          </button>
-                        </div>
+                  {filteredTeachers.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                        No teachers found.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredTeachers.map((t) => (
+                      <tr key={t.id}>
+                        <td>
+                          <div className="avatar-cell">
+                            {t.avatar_url ? (
+                              <img src={t.avatar_url} alt={t.full_name} className="avatar-img" />
+                            ) : (
+                              <div className="avatar-placeholder">{getInitials(t.full_name)}</div>
+                            )}
+                            <div>
+                              <strong style={{ whiteSpace: 'nowrap' }}>{t.full_name}</strong>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ fontSize: '0.86rem' }}>{t.email}</td>
+                        <td>
+                          {t.subject ? (
+                            <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{t.subject}</span>
+                          ) : (
+                            <em style={{ color: 'var(--text-muted)' }}>Not assigned</em>
+                          )}
+                        </td>
+                        <td style={{ fontSize: '0.86rem' }}>
+                          {t.assigned_classes ? (
+                            <span>{t.assigned_classes}</span>
+                          ) : (
+                            <em style={{ color: 'var(--text-muted)' }}>All classes</em>
+                          )}
+                        </td>
+                        <td>
+                          {t.form_master_class_name ? (
+                            <span className="badge badge-formmaster" style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>
+                              {t.form_master_class_name}
+                            </span>
+                          ) : (
+                            <em style={{ color: 'var(--text-muted)' }}>None</em>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleOpenEditTeacherModal(t)}
+                            >
+                              <Edit2 size={13} /> Edit
+                            </button>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                              onClick={() => handleDeleteUser(t.id, t.full_name)}
+                            >
+                              <Trash2 size={13} /> Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
+        );
+      })()}
 
-          {/* Students Section */}
-          <div className="content-card">
+      {/* TAB 4B: STUDENTS (Dedicated, Clean Directory) */}
+      {activeTab === 'students' && (() => {
+        const q = studentSearch.trim().toLowerCase();
+        const filteredStudents = students.filter((s) => {
+          const matchesSearch =
+            !q ||
+            s.full_name?.toLowerCase().includes(q) ||
+            s.admission_no?.toLowerCase().includes(q) ||
+            s.email?.toLowerCase().includes(q);
+          const matchesClass = !studentClassFilter || String(s.class_id) === String(studentClassFilter);
+          return matchesSearch && matchesClass;
+        });
+
+        return (
+          <div className="content-card" style={{ borderTop: '4px solid #10b981' }}>
             <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
-              <h3 className="card-title">Student Records</h3>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div>
+                <h3 className="card-title">Student Directory</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  View, filter by class, register, edit, or print student records.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ position: 'relative' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ paddingLeft: '30px', width: '200px', fontSize: '0.84rem' }}
+                    placeholder="Search name or ID..."
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="form-select"
+                  style={{ width: 'auto', fontSize: '0.84rem' }}
+                  value={studentClassFilter}
+                  onChange={(e) => setStudentClassFilter(e.target.value)}
+                >
+                  <option value="">All Classes</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>{c.class_name}</option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -868,7 +947,7 @@ export const SuperAdminDashboard = () => {
                     printTableReport({
                       title: `${schoolInfo.school_name || 'School'} — Student Directory`,
                       columns: ['#', 'Student Name', 'Admission No', 'Enrolled Class', 'Email', 'Fee Status'],
-                      rows: students.map((s, i) => [
+                      rows: filteredStudents.map((s, i) => [
                         i + 1,
                         s.full_name,
                         s.admission_no,
@@ -886,66 +965,75 @@ export const SuperAdminDashboard = () => {
                 </button>
               </div>
             </div>
+
             <div className="table-responsive">
               <table>
                 <thead>
                   <tr>
-                    <th>Student / Photo</th>
-                    <th>Admission No</th>
+                    <th>Student</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Admission No</th>
                     <th>Enrolled Class</th>
                     <th>Email</th>
                     <th>Fee Status</th>
-                    <th>Actions</th>
+                    <th style={{ width: '150px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {students.map((s) => (
-                    <tr key={s.student_id}>
-                      <td>
-                        <div className="avatar-cell">
-                          {s.avatar_url ? (
-                            <img src={s.avatar_url} alt={s.full_name} className="avatar-img" />
-                          ) : (
-                            <div className="avatar-placeholder">{getInitials(s.full_name)}</div>
-                          )}
-                          <div>
-                            <strong>{s.full_name}</strong>
-                          </div>
-                        </div>
-                      </td>
-                      <td><strong>{s.admission_no}</strong></td>
-                      <td>{s.class_name}</td>
-                      <td>{s.email}</td>
-                      <td>
-                        <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
-                          {(s.fee_status || 'unpaid').toUpperCase()}
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            className="btn btn-outline btn-sm"
-                            onClick={() => handleOpenEditStudentModal(s)}
-                          >
-                            <Edit2 size={13} /> Edit
-                          </button>
-                          <button
-                            className="btn btn-outline btn-sm"
-                            style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
-                            onClick={() => handleDeleteUser(s.user_id, s.full_name)}
-                          >
-                            <Trash2 size={13} /> Delete
-                          </button>
-                        </div>
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                        No students found.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredStudents.map((s) => (
+                      <tr key={s.student_id}>
+                        <td>
+                          <div className="avatar-cell">
+                            {s.avatar_url ? (
+                              <img src={s.avatar_url} alt={s.full_name} className="avatar-img" />
+                            ) : (
+                              <div className="avatar-placeholder">{getInitials(s.full_name)}</div>
+                            )}
+                            <div>
+                              <strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
+                        <td>{s.class_name}</td>
+                        <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
+                        <td>
+                          <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
+                            {(s.fee_status || 'unpaid').toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleOpenEditStudentModal(s)}
+                            >
+                              <Edit2 size={13} /> Edit
+                            </button>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                              onClick={() => handleDeleteUser(s.user_id, s.full_name)}
+                            >
+                              <Trash2 size={13} /> Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TAB 5: FEE INSPECTION */}
       {activeTab === 'fees' && (
