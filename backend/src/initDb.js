@@ -60,6 +60,38 @@ const initDatabase = async () => {
       }
     }
 
+    // 4️⃣ Ensure every active school has Grade 1..12 with Sections A, B, C
+    const [activeSchools] = await pool.query(
+      `SELECT id FROM schools WHERE deleted_at IS NULL`
+    );
+    const sections = ['A', 'B', 'C'];
+
+    for (const school of activeSchools) {
+      const [existingClasses] = await pool.query(
+        `SELECT class_name FROM classes WHERE school_id = ? AND deleted_at IS NULL`,
+        [school.id]
+      );
+      const existingNames = new Set(existingClasses.map((c) => c.class_name.trim().toLowerCase()));
+
+      const toInsert = [];
+      for (let grade = 1; grade <= 12; grade++) {
+        for (const sec of sections) {
+          const name = `Grade ${grade}-${sec}`;
+          if (!existingNames.has(name.toLowerCase())) {
+            toInsert.push([school.id, name, null]);
+          }
+        }
+      }
+
+      if (toInsert.length > 0) {
+        await pool.query(
+          `INSERT INTO classes (school_id, class_name, teacher_id) VALUES ?`,
+          [toInsert]
+        );
+        console.log(`✅ Seeded ${toInsert.length} grade sections for school_id=${school.id}`);
+      }
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

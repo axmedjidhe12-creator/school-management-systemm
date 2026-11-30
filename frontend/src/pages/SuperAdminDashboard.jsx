@@ -3,7 +3,7 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   Users, BookOpen, GraduationCap, DollarSign, Mail, Trash2, RotateCcw,
-  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera
+  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight
 } from 'lucide-react';
 
 export const SuperAdminDashboard = () => {
@@ -30,6 +30,7 @@ export const SuperAdminDashboard = () => {
   const [actionMsg, setActionMsg] = useState('');
 
   // Class Modal (Create / Edit)
+  const [selectedGradeView, setSelectedGradeView] = useState(null);
   const [showClassModal, setShowClassModal] = useState(false);
   const [editingClassId, setEditingClassId] = useState(null);
   const [newClassName, setNewClassName] = useState('');
@@ -292,6 +293,49 @@ export const SuperAdminDashboard = () => {
     }
   };
 
+  const handleSeedStandardGrades = async () => {
+    try {
+      const res = await apiRequest('/classes/seed-grades', { method: 'POST' });
+      showNotification(res.message || '12 Grades (Sections A, B, C) ready.');
+      loadData();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // Group classes into Grade 1..12 (sections are only previewed after entering a grade)
+  const extractGradeKey = (className = '') => {
+    const match = className.trim().match(/^Grade\s+(\d+)/i);
+    if (match) {
+      const num = Number(match[1]);
+      if (num >= 1 && num <= 12) return `Grade ${num}`;
+    }
+    return 'Other Classes';
+  };
+
+  const gradeGroups = React.useMemo(() => {
+    const map = new Map();
+    for (let g = 1; g <= 12; g++) {
+      map.set(`Grade ${g}`, []);
+    }
+    classes.forEach((c) => {
+      const key = extractGradeKey(c.class_name);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(c);
+    });
+    return Array.from(map.entries()).map(([gradeName, sections]) => ({
+      gradeName,
+      sections,
+      totalStudents: sections.reduce((sum, s) => sum + Number(s.student_count || 0), 0)
+    }));
+  }, [classes]);
+
+  const activeGradeSections = React.useMemo(() => {
+    if (!selectedGradeView) return [];
+    const found = gradeGroups.find((g) => g.gradeName === selectedGradeView);
+    return found ? found.sections : [];
+  }, [gradeGroups, selectedGradeView]);
+
   // 4. USER DELETE & RESTORE
   const handleDeleteUser = async (id, name) => {
     if (!window.confirm(`Are you sure you want to soft-delete "${name}"? You can restore it anytime.`)) return;
@@ -512,54 +556,146 @@ export const SuperAdminDashboard = () => {
 
 
 
-      {/* TAB 3: CLASSES (With Edit & Delete) */}
+      {/* TAB 3: CLASSES (12 Grades -> Enter Grade to view Sections A, B, C) */}
       {activeTab === 'classes' && (
         <div className="content-card">
-          <div className="card-header">
-            <h3 className="card-title">Class Roster & Form Masters</h3>
-            <button className="btn btn-primary btn-sm" onClick={handleOpenCreateClassModal}>
-              <Plus size={16} /> New Class
-            </button>
-          </div>
+          {selectedGradeView === null ? (
+            <>
+              <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <h3 className="card-title">Grades 1 – 12 (Class Roster)</h3>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', marginTop: '2px' }}>
+                    Click a grade to enter and view/manage its 3 sections (A, B, C).
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button className="btn btn-outline btn-sm" onClick={handleSeedStandardGrades}>
+                    <Plus size={15} /> Ensure 12 Grades (A/B/C)
+                  </button>
+                  <button className="btn btn-primary btn-sm" onClick={handleOpenCreateClassModal}>
+                    <Plus size={16} /> New Class
+                  </button>
+                </div>
+              </div>
 
-          <div className="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Class Name</th>
-                  <th>Assigned Form Master</th>
-                  <th>Enrolled Students</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {classes.map((c) => (
-                  <tr key={c.id}>
-                    <td><strong>{c.class_name}</strong></td>
-                    <td>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
-                    <td><span className="badge badge-paid">{c.student_count} Students</span></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleOpenEditClassModal(c)}
-                        >
-                          <Edit2 size={13} /> Edit
-                        </button>
-                        <button
-                          className="btn btn-outline btn-sm"
-                          style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
-                          onClick={() => handleDeleteClass(c.id, c.class_name)}
-                        >
-                          <Trash2 size={13} /> Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              <div className="table-responsive">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Grade</th>
+                      <th>Sections</th>
+                      <th>Total Enrolled Students</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gradeGroups.map((g) => (
+                      <tr
+                        key={g.gradeName}
+                        onClick={() => setSelectedGradeView(g.gradeName)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td><strong>{g.gradeName}</strong></td>
+                        <td>
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                            {g.sections.length} {g.sections.length === 1 ? 'Section' : 'Sections'}
+                          </span>
+                        </td>
+                        <td><span className="badge badge-paid">{g.totalStudents} Students</span></td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedGradeView(g.gradeName);
+                            }}
+                          >
+                            Enter Grade <ChevronRight size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setSelectedGradeView(null)}
+                  >
+                    <ArrowLeft size={15} /> Back to Grades
+                  </button>
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    {selectedGradeView} — Sections
+                  </h3>
+                </div>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setEditingClassId(null);
+                    setNewClassName(selectedGradeView !== 'Other Classes' ? `${selectedGradeView}-` : '');
+                    setNewClassTeacher('');
+                    setShowClassModal(true);
+                  }}
+                >
+                  <Plus size={16} /> New Section
+                </button>
+              </div>
+
+              <div className="table-responsive">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Section / Class Name</th>
+                      <th>Assigned Form Master</th>
+                      <th>Enrolled Students</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeGradeSections.length === 0 ? (
+                      <tr>
+                        <td colSpan="4" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                          No sections found for {selectedGradeView}. Click "New Section" or "Ensure 12 Grades (A/B/C)" to create them.
+                        </td>
+                      </tr>
+                    ) : (
+                      activeGradeSections.map((c) => (
+                        <tr key={c.id}>
+                          <td><strong>{c.class_name}</strong></td>
+                          <td>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
+                          <td><span className="badge badge-paid">{c.student_count} Students</span></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <button
+                                className="btn btn-outline btn-sm"
+                                onClick={() => handleOpenEditClassModal(c)}
+                              >
+                                <Edit2 size={13} /> Edit
+                              </button>
+                              <button
+                                className="btn btn-outline btn-sm"
+                                style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                                onClick={() => handleDeleteClass(c.id, c.class_name)}
+                              >
+                                <Trash2 size={13} /> Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 

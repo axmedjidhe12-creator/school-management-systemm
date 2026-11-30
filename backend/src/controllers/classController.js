@@ -23,7 +23,13 @@ const getClasses = async (req, res, next) => {
       params.push(userId);
     }
 
-    query += ` ORDER BY c.class_name ASC`;
+    query += ` ORDER BY
+      CASE
+        WHEN c.class_name REGEXP '^Grade [0-9]+'
+        THEN CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(c.class_name, 'Grade ', -1), '-', 1) AS UNSIGNED)
+        ELSE 999
+      END ASC,
+      c.class_name ASC`;
 
     const [classes] = await pool.query(query, params);
     res.json({ success: true, classes });
@@ -109,9 +115,50 @@ const deleteClass = async (req, res, next) => {
   }
 };
 
+// POST /api/classes/seed-grades (Super Admin - Ensure Grade 1..12 with Sections A, B, C)
+const seedStandardGrades = async (req, res, next) => {
+  try {
+    const schoolId = req.user.school_id;
+    const [existing] = await pool.query(
+      `SELECT class_name FROM classes WHERE school_id = ? AND deleted_at IS NULL`,
+      [schoolId]
+    );
+    const existingNames = new Set(existing.map((c) => c.class_name.trim().toLowerCase()));
+
+    const sections = ['A', 'B', 'C'];
+    const toInsert = [];
+    for (let grade = 1; grade <= 12; grade++) {
+      for (const sec of sections) {
+        const name = `Grade ${grade}-${sec}`;
+        if (!existingNames.has(name.toLowerCase())) {
+          toInsert.push([schoolId, name, null]);
+        }
+      }
+    }
+
+    if (toInsert.length > 0) {
+      await pool.query(
+        `INSERT INTO classes (school_id, class_name, teacher_id) VALUES ?`,
+        [toInsert]
+      );
+    }
+
+    res.status(201).json({
+      success: true,
+      added: toInsert.length,
+      message: toInsert.length > 0
+        ? `Added ${toInsert.length} grade sections (Grades 1–12, Sections A/B/C).`
+        : 'All 12 grades (Sections A, B, C) already exist.'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getClasses,
   createClass,
   updateClass,
-  deleteClass
+  deleteClass,
+  seedStandardGrades
 };
