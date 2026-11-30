@@ -1577,14 +1577,84 @@ export const SuperAdminDashboard = () => {
               {/* Teaching Classes */}
               <div className="form-group">
                 <label className="form-label">Classes Taught / Fasallada uu u Dhigayo</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. Grade 10-A, Grade 11-B"
-                  value={teacherForm.assigned_classes}
-                  onChange={(e) => setTeacherForm({ ...teacherForm, assigned_classes: e.target.value })}
-                />
-                <p className="form-help">Fasallada uu maadada u galo (tusaale: Grade 10-A, Grade 11-B).</p>
+                <select
+                  className="form-select"
+                  value=""
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    if (val === '__ALL__') {
+                      setTeacherForm({ ...teacherForm, assigned_classes: 'All Classes' });
+                      return;
+                    }
+                    const current = (teacherForm.assigned_classes || '')
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter((s) => s && s.toLowerCase() !== 'all classes');
+                    if (!current.includes(val)) {
+                      setTeacherForm({
+                        ...teacherForm,
+                        assigned_classes: [...current, val].join(', ')
+                      });
+                    }
+                  }}
+                >
+                  <option value="">-- Dooro Fasallada uu Dhigayo (Select Class) --</option>
+                  <option value="__ALL__">All Classes (Dhammaan Fasallada)</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.class_name}>{c.class_name}</option>
+                  ))}
+                </select>
+                {teacherForm.assigned_classes && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                    {teacherForm.assigned_classes
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                      .map((clsName) => (
+                        <span
+                          key={clsName}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            background: 'var(--primary-light)',
+                            color: 'var(--primary)',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            border: '1px solid var(--border)'
+                          }}
+                        >
+                          {clsName}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = teacherForm.assigned_classes
+                                .split(',')
+                                .map((s) => s.trim())
+                                .filter((s) => s && s !== clsName);
+                              setTeacherForm({ ...teacherForm, assigned_classes: next.join(', ') });
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: 'var(--danger)',
+                              fontWeight: 700,
+                              lineHeight: 1,
+                              padding: 0
+                            }}
+                            title="Ka saar"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                  </div>
+                )}
+                <p className="form-help">Ka dooro liiska fasallada uu maadada u galo (waxaad dooran kartaa hal ama dhowr fasal).</p>
               </div>
 
               {/* Form Master of which class? */}
