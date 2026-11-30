@@ -21,6 +21,8 @@ export const SuperAdminDashboard = () => {
     school_name: '',
     address: '',
     phone: '',
+    school_email: '',
+    messaging_number: '',
     logo_url: '',
     theme_color: '#2563eb',
     motto: 'Excellence in Education'
@@ -100,6 +102,8 @@ export const SuperAdminDashboard = () => {
       if (schoolRes.status === 'fulfilled' && schoolRes.value.success) {
         setSchoolInfo({
           ...schoolRes.value.school,
+          school_email: schoolRes.value.school.school_email || '',
+          messaging_number: schoolRes.value.school.messaging_number || '',
           theme_color: schoolRes.value.school.theme_color || '#2563eb',
           motto: schoolRes.value.school.motto || 'Excellence in Education'
         });
@@ -940,12 +944,65 @@ export const SuperAdminDashboard = () => {
       {/* TAB 6: EMAIL LOGS & ANNOUNCEMENTS */}
       {activeTab === 'emails' && (
         <div>
+          <div className="content-card" style={{ borderTop: '4px solid var(--primary)' }}>
+            <div className="card-header">
+              <div>
+                <h3 className="card-title">School Email &amp; Number Messages (Gaar u ah Dugsigan)</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  Deji Email-ka iyo Lambarka Farriimaha (SMS / WhatsApp) ee dugsigan u gaarka ah, si uu uga madax-bannaanaado email-ka Web Admin-ka.
+                </p>
+              </div>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await apiRequest('/schools/current', {
+                    method: 'PUT',
+                    body: JSON.stringify(schoolInfo)
+                  });
+                  showNotification(res.message || 'School email & messaging number saved!');
+                  loadData();
+                } catch (err) {
+                  alert(err.message);
+                }
+              }}
+            >
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">School Official Email (Email-ka Dugsiga)</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="info@schoolname.edu"
+                    value={schoolInfo.school_email || ''}
+                    onChange={(e) => setSchoolInfo({ ...schoolInfo, school_email: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Number Messages (Lambarka Farriimaha / SMS / WhatsApp)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="+252 61 XXXXXXX"
+                    value={schoolInfo.messaging_number || ''}
+                    onChange={(e) => setSchoolInfo({ ...schoolInfo, messaging_number: e.target.value })}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn btn-primary btn-sm">
+                <Check size={14} /> Save School Email &amp; Number
+              </button>
+            </form>
+          </div>
+
           <div className="content-card">
             <div className="card-header">
               <div>
                 <h3 className="card-title">Dispatch School Announcement</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                  Send official announcements to students or staff via Google SMTP.
+                  Send official announcements from <strong>{schoolInfo.school_name || 'School'}</strong>
+                  {schoolInfo.school_email ? ` (Reply-To: ${schoolInfo.school_email})` : ''}.
                 </p>
               </div>
             </div>

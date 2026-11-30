@@ -28,6 +28,8 @@ export const PlatformMasterDashboard = () => {
     school_name: '',
     address: '',
     phone: '',
+    school_email: '',
+    messaging_number: '',
     motto: 'Excellence in Education',
     theme_color: '#2563eb',
     logo_url: '',
@@ -193,6 +195,8 @@ export const PlatformMasterDashboard = () => {
       school_name: '',
       address: '',
       phone: '',
+      school_email: '',
+      messaging_number: '',
       motto: 'Excellence in Education',
       theme_color: '#2563eb',
       logo_url: '',
@@ -209,6 +213,8 @@ export const PlatformMasterDashboard = () => {
       school_name: s.school_name || '',
       address: s.address || '',
       phone: s.phone || '',
+      school_email: s.school_email || '',
+      messaging_number: s.messaging_number || '',
       motto: s.motto || 'Excellence in Education',
       theme_color: s.theme_color || '#2563eb',
       logo_url: s.logo_url || '',
@@ -1192,6 +1198,29 @@ export const PlatformMasterDashboard = () => {
                     placeholder="Mogadishu, Somalia"
                     value={schoolForm.address}
                     onChange={(e) => setSchoolForm({ ...schoolForm, address: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">School Official Email (Email-ka Dugsiga)</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="info@school.edu"
+                    value={schoolForm.school_email}
+                    onChange={(e) => setSchoolForm({ ...schoolForm, school_email: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Number Messages (SMS / WhatsApp)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="+252 61 XXXXXXX"
+                    value={schoolForm.messaging_number}
+                    onChange={(e) => setSchoolForm({ ...schoolForm, messaging_number: e.target.value })}
                   />
                 </div>
               </div>

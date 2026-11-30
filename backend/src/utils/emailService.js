@@ -51,12 +51,31 @@ if (hasSmtp) {
  */
 const sendEmail = async ({ school_id, to, subject, html, text, eventType }) => {
   const senderEmail = process.env.EMAIL_FROM || process.env.SMTP_USER || 'notifications@schoolms.edu';
-  const fromEmail = `"School Management System" <${senderEmail}>`;
+  let schoolName = 'School Management System';
+  let schoolReplyTo = null;
+
+  if (school_id) {
+    try {
+      const [schoolRows] = await pool.query(
+        `SELECT school_name, school_email FROM schools WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+        [school_id]
+      );
+      if (schoolRows.length > 0) {
+        if (schoolRows[0].school_name) schoolName = schoolRows[0].school_name;
+        if (schoolRows[0].school_email) schoolReplyTo = schoolRows[0].school_email;
+      }
+    } catch (lookupErr) {
+      console.error('School sender lookup warning:', lookupErr.message);
+    }
+  }
+
+  const fromEmail = `"${schoolName.replace(/"/g, '')}" <${senderEmail}>`;
   let deliveryStatus = 'failed';
   let deliveryMessage = '';
 
   const mailOptions = {
     from: fromEmail,
+    ...(schoolReplyTo ? { replyTo: schoolReplyTo } : {}),
     to,
     subject,
     text: text || html.replace(/<[^>]*>?/gm, ''),

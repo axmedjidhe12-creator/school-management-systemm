@@ -111,6 +111,26 @@ const initDatabase = async () => {
       `UPDATE users SET role = 'root_admin' WHERE email = 'axmedjidhe12@gmail.com' AND deleted_at IS NULL AND role != 'root_admin'`
     );
 
+    // 6️⃣ Ensure schools table has per-school school_email and messaging_number columns
+    const schoolMessagingCols = [
+      { name: 'school_email', def: 'VARCHAR(150) DEFAULT NULL AFTER `phone`' },
+      { name: 'messaging_number', def: 'VARCHAR(50) DEFAULT NULL AFTER `school_email`' }
+    ];
+    for (const col of schoolMessagingCols) {
+      const [existingCols] = await pool.query(
+        `SELECT COLUMN_NAME
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'schools'
+           AND COLUMN_NAME = ?`,
+        [col.name]
+      );
+      if (existingCols.length === 0) {
+        await pool.query(`ALTER TABLE schools ADD COLUMN \`${col.name}\` ${col.def}`);
+        console.log(`✅ Added column schools.${col.name}`);
+      }
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

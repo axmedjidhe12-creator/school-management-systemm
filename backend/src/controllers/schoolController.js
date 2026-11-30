@@ -6,7 +6,7 @@ const { sendSchoolProvisionedEmail } = require('../utils/emailService');
 const getCurrentSchool = async (req, res, next) => {
   try {
     const [schools] = await pool.query(
-      `SELECT id, school_name, address, phone, logo_url, theme_color, motto, created_at
+      `SELECT id, school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto, created_at
        FROM schools
        WHERE id = ? AND deleted_at IS NULL`,
       [req.user.school_id]
@@ -25,7 +25,7 @@ const getCurrentSchool = async (req, res, next) => {
 // PUT /api/schools/current (Super Admin Only)
 const updateCurrentSchool = async (req, res, next) => {
   try {
-    const { school_name, address, phone, logo_url, theme_color, motto } = req.body;
+    const { school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto } = req.body;
 
     if (!school_name) {
       return res.status(400).json({ success: false, message: 'School name is required.' });
@@ -36,6 +36,8 @@ const updateCurrentSchool = async (req, res, next) => {
        SET school_name = ?,
            address = ?,
            phone = ?,
+           school_email = ?,
+           messaging_number = ?,
            logo_url = COALESCE(?, logo_url),
            theme_color = COALESCE(?, theme_color),
            motto = COALESCE(?, motto)
@@ -44,6 +46,8 @@ const updateCurrentSchool = async (req, res, next) => {
         school_name.trim(),
         address || null,
         phone || null,
+        school_email ? school_email.trim().toLowerCase() : null,
+        messaging_number ? messaging_number.trim() : null,
         logo_url !== undefined ? logo_url : null,
         theme_color || '#2563eb',
         motto || 'Excellence in Education',
@@ -61,7 +65,7 @@ const updateCurrentSchool = async (req, res, next) => {
 const getAllSchools = async (req, res, next) => {
   try {
     const [schools] = await pool.query(
-      `SELECT s.id, s.school_name, s.address, s.phone, s.logo_url, s.theme_color, s.motto, s.created_at,
+      `SELECT s.id, s.school_name, s.address, s.phone, s.school_email, s.messaging_number, s.logo_url, s.theme_color, s.motto, s.created_at,
               (SELECT COUNT(*) FROM students st WHERE st.school_id = s.id AND st.deleted_at IS NULL) AS total_students,
               (SELECT COUNT(*) FROM users u WHERE u.school_id = s.id AND u.role = 'teacher' AND u.deleted_at IS NULL) AS total_teachers,
               (SELECT COUNT(*) FROM classes c WHERE c.school_id = s.id AND c.deleted_at IS NULL) AS total_classes,
@@ -85,6 +89,8 @@ const createSchool = async (req, res, next) => {
       school_name,
       address,
       phone,
+      school_email,
+      messaging_number,
       logo_url,
       theme_color,
       motto,
@@ -119,12 +125,14 @@ const createSchool = async (req, res, next) => {
 
     // 1. Insert School
     const [schoolResult] = await connection.query(
-      `INSERT INTO schools (school_name, address, phone, logo_url, theme_color, motto)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO schools (school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         cleanSchoolName,
         address || null,
         phone || null,
+        school_email ? school_email.trim().toLowerCase() : cleanPrincipalEmail,
+        messaging_number ? messaging_number.trim() : (phone || null),
         logo_url || null,
         theme_color || '#2563eb',
         motto || 'Excellence in Education'
@@ -200,7 +208,7 @@ const createSchool = async (req, res, next) => {
 const updateSchoolById = async (req, res, next) => {
   try {
     const schoolId = req.params.id;
-    const { school_name, address, phone, logo_url, theme_color, motto } = req.body;
+    const { school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto } = req.body;
 
     if (!school_name) {
       return res.status(400).json({ success: false, message: 'School name is required.' });
@@ -208,13 +216,16 @@ const updateSchoolById = async (req, res, next) => {
 
     await pool.query(
       `UPDATE schools
-       SET school_name = ?, address = ?, phone = ?, logo_url = COALESCE(?, logo_url),
+       SET school_name = ?, address = ?, phone = ?, school_email = ?, messaging_number = ?,
+           logo_url = COALESCE(?, logo_url),
            theme_color = COALESCE(?, theme_color), motto = COALESCE(?, motto)
        WHERE id = ? AND deleted_at IS NULL`,
       [
         school_name.trim(),
         address || null,
         phone || null,
+        school_email ? school_email.trim().toLowerCase() : null,
+        messaging_number ? messaging_number.trim() : null,
         logo_url !== undefined ? logo_url : null,
         theme_color || '#2563eb',
         motto || 'Excellence in Education',

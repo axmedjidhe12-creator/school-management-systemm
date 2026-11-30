@@ -119,7 +119,7 @@ const sendSchoolOfficialEmail = async (req, res, next) => {
     let targetSchools = [];
     if (target_school_id === 'all') {
       const [rows] = await pool.query(`
-        SELECT s.id, s.school_name,
+        SELECT s.id, s.school_name, s.school_email,
                (SELECT email FROM users WHERE school_id = s.id AND role IN ('super_admin', 'root_admin') AND deleted_at IS NULL LIMIT 1) AS admin_email
         FROM schools s
         WHERE s.deleted_at IS NULL
@@ -127,7 +127,7 @@ const sendSchoolOfficialEmail = async (req, res, next) => {
       targetSchools = rows;
     } else {
       const [rows] = await pool.query(`
-        SELECT s.id, s.school_name,
+        SELECT s.id, s.school_name, s.school_email,
                (SELECT email FROM users WHERE school_id = s.id AND role IN ('super_admin', 'root_admin') AND deleted_at IS NULL LIMIT 1) AS admin_email
         FROM schools s
         WHERE s.id = ? AND s.deleted_at IS NULL
@@ -141,7 +141,7 @@ const sendSchoolOfficialEmail = async (req, res, next) => {
 
     let dispatchedCount = 0;
     for (const sc of targetSchools) {
-      const recipient = sc.admin_email || 'admin@greenwood.edu';
+      const recipient = sc.school_email || sc.admin_email || 'admin@greenwood.edu';
       const html = `
         <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #0284c7; border-radius: 8px; padding: 24px;">
           <div style="background: #0284c7; color: #ffffff; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px;">
@@ -185,12 +185,25 @@ const sendCustomEmail = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'recipient_email, subject, and message are required.' });
     }
 
+    const [[schoolRow]] = await pool.query(
+      `SELECT school_name, school_email, messaging_number, phone FROM schools WHERE id = ? AND deleted_at IS NULL`,
+      [schoolId]
+    );
+    const schoolTitle = schoolRow?.school_name || 'School Announcement';
+    const contactLine = [
+      schoolRow?.school_email ? `Email: ${schoolRow.school_email}` : null,
+      (schoolRow?.messaging_number || schoolRow?.phone) ? `Tel / SMS: ${schoolRow.messaging_number || schoolRow.phone}` : null
+    ].filter(Boolean).join(' • ');
+
     const html = `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;">
-        <h2 style="color: #1a56db; margin-top: 0;">School Announcement</h2>
+        <h2 style="color: #1a56db; margin-top: 0;">${schoolTitle} — Announcement</h2>
         <p>${message.replace(/\n/g, '<br/>')}</p>
         <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
-        <p style="font-size: 12px; color: #777;">Sent via Multi-Tenant School Management Notification System</p>
+        <p style="font-size: 12px; color: #777;">
+          ${contactLine ? `${contactLine}<br/>` : ''}
+          Sent via ${schoolTitle} Official Messaging
+        </p>
       </div>
     `;
 
