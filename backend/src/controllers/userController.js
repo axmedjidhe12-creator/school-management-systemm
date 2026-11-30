@@ -177,6 +177,89 @@ const updateTeacher = async (req, res, next) => {
   }
 };
 
+const MAX_STUDENTS_PER_SECTION = 40;
+
+const extractGradePrefix = (className = '') => {
+  const gradeMatch = className.trim().match(/^(Grade\s+\d+)\b/i);
+  if (gradeMatch) return gradeMatch[1].toLowerCase();
+  const dashIdx = className.indexOf('-');
+  if (dashIdx > 0) return className.slice(0, dashIdx).trim().toLowerCase();
+  return null;
+};
+
+/**
+ * Ensures a section never exceeds MAX_STUDENTS_PER_SECTION (40).
+ * If the requested section is full, automatically finds the next section
+ * in the same grade with < 40 students.
+ */
+const resolveAvailableSection = async (connection, schoolId, requestedClassId, currentStudentClassId = null) => {
+  const [targetRows] = await connection.query(
+    `SELECT id, class_name FROM classes WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
+    [requestedClassId, schoolId]
+  );
+
+  if (targetRows.length === 0) {
+    const err = new Error('Selected class was not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const targetClass = targetRows[0];
+
+  // If updating a student and keeping them in their current class, allow it
+  if (currentStudentClassId && Number(currentStudentClassId) === Number(targetClass.id)) {
+    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null };
+  }
+
+  const [[countRow]] = await connection.query(
+    `SELECT COUNT(*) AS cnt FROM students WHERE class_id = ? AND school_id = ? AND deleted_at IS NULL`,
+    [targetClass.id, schoolId]
+  );
+
+  if (Number(countRow.cnt) < MAX_STUDENTS_PER_SECTION) {
+    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null };
+  }
+
+  // Target section is full (>= 40); search next section in the same grade
+  const gradePrefix = extractGradePrefix(targetClass.class_name);
+  if (gradePrefix) {
+    const [allClasses] = await connection.query(
+      `SELECT c.id, c.class_name,
+              (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.school_id = ? AND s.deleted_at IS NULL) AS student_count
+       FROM classes c
+       WHERE c.school_id = ? AND c.deleted_at IS NULL
+       ORDER BY c.class_name ASC, c.id ASC`,
+      [schoolId, schoolId]
+    );
+
+    const sameGrade = allClasses.filter((c) => extractGradePrefix(c.class_name) === gradePrefix);
+    const currentIdx = sameGrade.findIndex((c) => Number(c.id) === Number(targetClass.id));
+    const orderedCandidates =
+      currentIdx >= 0
+        ? [...sameGrade.slice(currentIdx + 1), ...sameGrade.slice(0, currentIdx)]
+        : sameGrade;
+
+    const nextOpen = orderedCandidates.find(
+      (c) => Number(c.id) !== Number(targetClass.id) && Number(c.student_count) < MAX_STUDENTS_PER_SECTION
+    );
+
+    if (nextOpen) {
+      return {
+        classId: nextOpen.id,
+        className: nextOpen.class_name,
+        rolledOver: true,
+        fromClassName: targetClass.class_name
+      };
+    }
+  }
+
+  const fullErr = new Error(
+    `Section "${targetClass.class_name}" wuu buuxsamay (${MAX_STUDENTS_PER_SECTION} arday), mana jiro section kale oo bannaan. Fadlan abuur section cusub.`
+  );
+  fullErr.statusCode = 400;
+  throw fullErr;
+};
+
 // POST /api/users/students (Super Admin)
 const createStudent = async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -193,6 +276,8 @@ const createStudent = async (req, res, next) => {
 
     await connection.beginTransaction();
 
+    const resolved = await resolveAvailableSection(connection, schoolId, class_id);
+
     // 1. Create User
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
@@ -208,7 +293,7 @@ const createStudent = async (req, res, next) => {
     const [studentResult] = await connection.query(
       `INSERT INTO students (school_id, user_id, class_id, admission_no)
        VALUES (?, ?, ?, ?)`,
-      [schoolId, userId, class_id, admission_no.trim()]
+      [schoolId, userId, resolved.classId, admission_no.trim()]
     );
     const studentId = studentResult.insertId;
 
@@ -227,12 +312,20 @@ const createStudent = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: 'Student account and profile created successfully.',
+      message: resolved.rolledOver
+        ? `${resolved.fromClassName} wuu buuxsamay (40/40). Ardayga waxaa si toos ah loo geliyay ${resolved.className}.`
+        : 'Student account and profile created successfully.',
       studentId,
-      userId
+      userId,
+      assignedClassId: resolved.classId,
+      assignedClassName: resolved.className,
+      rolledOver: resolved.rolledOver
     });
   } catch (error) {
     await connection.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   } finally {
     connection.release();
@@ -378,7 +471,7 @@ const updateStudent = async (req, res, next) => {
     await connection.beginTransaction();
 
     const [stuRows] = await connection.query(
-      `SELECT user_id FROM students WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
+      `SELECT user_id, class_id FROM students WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
       [studentId, schoolId]
     );
 
@@ -388,6 +481,7 @@ const updateStudent = async (req, res, next) => {
     }
 
     const userId = stuRows[0].user_id;
+    const resolved = await resolveAvailableSection(connection, schoolId, class_id, stuRows[0].class_id);
 
     // Update users table
     await connection.query(
@@ -402,14 +496,25 @@ const updateStudent = async (req, res, next) => {
       `UPDATE students
        SET class_id = ?, admission_no = ?
        WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
-      [class_id, admission_no.trim(), studentId, schoolId]
+      [resolved.classId, admission_no.trim(), studentId, schoolId]
     );
 
     await connection.commit();
 
-    res.json({ success: true, message: 'Student profile updated successfully.' });
+    res.json({
+      success: true,
+      message: resolved.rolledOver
+        ? `${resolved.fromClassName} wuu buuxsamay (40/40). Ardayga waxaa loo wareejiyay ${resolved.className}.`
+        : 'Student profile updated successfully.',
+      assignedClassId: resolved.classId,
+      assignedClassName: resolved.className,
+      rolledOver: resolved.rolledOver
+    });
   } catch (error) {
     await connection.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   } finally {
     connection.release();

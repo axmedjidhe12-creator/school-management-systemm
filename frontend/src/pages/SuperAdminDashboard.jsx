@@ -254,11 +254,12 @@ export const SuperAdminDashboard = () => {
   // 3. STUDENT HANDLERS (Create & Edit)
   const handleOpenNewStudentModal = () => {
     setEditingStudentId(null);
+    const firstAvailable = classes.find((c) => Number(c.student_count || 0) < 40) || classes[0];
     setStudentForm({
       full_name: '',
       email: '',
       password: 'Password123!',
-      class_id: classes.length > 0 ? classes[0].id : '',
+      class_id: firstAvailable ? firstAvailable.id : '',
       admission_no: '',
       tuition_amount: 1500,
       avatar_url: ''
@@ -284,17 +285,17 @@ export const SuperAdminDashboard = () => {
     e.preventDefault();
     try {
       if (editingStudentId) {
-        await apiRequest(`/users/students/${editingStudentId}`, {
+        const res = await apiRequest(`/users/students/${editingStudentId}`, {
           method: 'PUT',
           body: JSON.stringify(studentForm)
         });
-        showNotification('Student profile updated successfully.');
+        showNotification(res.message || 'Student profile updated successfully.');
       } else {
-        await apiRequest('/users/students', {
+        const res = await apiRequest('/users/students', {
           method: 'POST',
           body: JSON.stringify(studentForm)
         });
-        showNotification('Student registered with initial fee record.');
+        showNotification(res.rolledOver ? res.message : 'Student registered with initial fee record.');
       }
       setShowStudentModal(false);
       loadData();
@@ -1763,10 +1764,17 @@ export const SuperAdminDashboard = () => {
                     required
                   >
                     <option value="">-- Choose Class --</option>
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>{c.class_name}</option>
-                    ))}
+                    {classes.map((c) => {
+                      const cnt = Number(c.student_count || 0);
+                      const isFull = cnt >= 40;
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.class_name} ({cnt}/40{isFull ? ' - BUUXA → Section ku xiga' : ''})
+                        </option>
+                      );
+                    })}
                   </select>
+                  <p className="form-help">Section kasta wuxuu qaadaa ugu badnaan 40 arday; hadduu buuxsamo wuxuu si toos ah u gelayaa section-ka ku xiga.</p>
                 </div>
               </div>
               <div className="form-group">
