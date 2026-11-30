@@ -106,6 +106,67 @@ const getEmailAuditLogs = async (req, res, next) => {
   }
 };
 
+// DELETE /api/reports/email-logs/:id (Delete single email log)
+const deleteEmailLog = async (req, res, next) => {
+  try {
+    const isRoot = req.user.role === 'root_admin';
+    const logId = req.params.id;
+
+    let result;
+    if (isRoot) {
+      [result] = await pool.query(`DELETE FROM email_logs WHERE id = ?`, [logId]);
+    } else {
+      [result] = await pool.query(
+        `DELETE FROM email_logs WHERE id = ? AND school_id = ?`,
+        [logId, req.user.school_id]
+      );
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Email log not found.' });
+    }
+
+    res.json({ success: true, message: 'Email log deleted.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/reports/email-logs (Clear old email logs; optional ?school_id= & ?status=)
+const clearEmailLogs = async (req, res, next) => {
+  try {
+    const isRoot = req.user.role === 'root_admin';
+    const { school_id, status } = req.query;
+
+    let query = `DELETE FROM email_logs WHERE 1=1`;
+    const params = [];
+
+    if (isRoot) {
+      if (school_id && school_id !== 'all') {
+        query += ` AND school_id = ?`;
+        params.push(school_id);
+      }
+    } else {
+      query += ` AND school_id = ?`;
+      params.push(req.user.school_id);
+    }
+
+    if (status) {
+      query += ` AND status = ?`;
+      params.push(status);
+    }
+
+    const [result] = await pool.query(query, params);
+    res.json({
+      success: true,
+      deletedCount: result.affectedRows,
+      message: `${result.affectedRows} email log(s) deleted.`
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // POST /api/reports/send-school-email (Master Admin: Dispatch Notice to Schools)
 const sendSchoolOfficialEmail = async (req, res, next) => {
   try {
@@ -328,6 +389,8 @@ const getPlatformOverview = async (req, res, next) => {
 module.exports = {
   getDashboardStats,
   getEmailAuditLogs,
+  deleteEmailLog,
+  clearEmailLogs,
   sendCustomEmail,
   sendSchoolOfficialEmail,
   getMaintenanceStatus,

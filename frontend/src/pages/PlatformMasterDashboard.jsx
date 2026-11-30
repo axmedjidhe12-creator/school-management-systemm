@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { printEmailLogsReport } from '../utils/printEmailLogs';
 import {
   Building2, Palette, Wrench, ShieldCheck, Activity, Database, Server,
   Plus, CheckCircle, RefreshCw, Send, Check, Edit2, Trash2, Upload,
   Mail, DollarSign, Users, GraduationCap, BookOpen, Layers, Copy,
-  CheckCircle2, School, Globe, Key, Lock, Save
+  CheckCircle2, School, Globe, Key, Lock, Save, Printer
 } from 'lucide-react';
 
 export const PlatformMasterDashboard = () => {
@@ -301,6 +302,32 @@ export const PlatformMasterDashboard = () => {
       alert(err.message);
     } finally {
       setTestEmailSending(false);
+    }
+  };
+
+  const handleDeleteEmailLog = async (logId) => {
+    try {
+      await apiRequest(`/reports/email-logs/${logId}`, { method: 'DELETE' });
+      setEmailLogs((prev) => prev.filter((l) => l.id !== logId));
+      showNotification('Email log deleted.');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleClearEmailLogs = async (statusFilter = '') => {
+    const label = statusFilter === 'failed' ? 'dhammaan emails-ka FAILED ah' : 'dhammaan email logs-ka';
+    if (!window.confirm(`Ma hubtaa inaad tirtirto ${label}?`)) return;
+    try {
+      const params = new URLSearchParams();
+      if (selectedSchoolFilter !== 'all') params.set('school_id', selectedSchoolFilter);
+      if (statusFilter) params.set('status', statusFilter);
+      const q = params.toString() ? `?${params.toString()}` : '';
+      const res = await apiRequest(`/reports/email-logs${q}`, { method: 'DELETE' });
+      showNotification(res.message || 'Old email logs cleared.');
+      loadEmailLogs(selectedSchoolFilter);
+    } catch (err) {
+      alert(err.message);
     }
   };
 
@@ -1061,14 +1088,41 @@ export const PlatformMasterDashboard = () => {
 
           {/* Separated Email Logs by School */}
           <div className="content-card">
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
               <div>
                 <h3 className="card-title">School-Specific Email Audit Trail</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                   Filter delivery logs by specific school campus or review platform-wide dispatch history.
                 </p>
               </div>
-              <span className="badge badge-paid">MySQL email_logs</span>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => printEmailLogsReport(emailLogs, 'Platform Email Audit Trail')}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Printer size={14} /> Print
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: '#b45309', borderColor: '#fde68a' }}
+                  onClick={() => handleClearEmailLogs('failed')}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Trash2 size={14} /> Clear Failed
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                  onClick={() => handleClearEmailLogs('')}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Trash2 size={14} /> Delete All
+                </button>
+              </div>
             </div>
 
             {/* School Filter Buttons */}
@@ -1105,12 +1159,13 @@ export const PlatformMasterDashboard = () => {
                     <th>Subject</th>
                     <th>Date & Time</th>
                     <th>Delivery Status</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {emailLogs.length === 0 ? (
                     <tr>
-                      <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
+                      <td colSpan="7" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
                         No email logs found for this school.
                       </td>
                     </tr>
@@ -1134,6 +1189,17 @@ export const PlatformMasterDashboard = () => {
                           <span className={`badge ${log.status === 'sent' ? 'badge-paid' : 'badge-unpaid'}`}>
                             {log.status.toUpperCase()}
                           </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ color: 'var(--danger)', borderColor: '#fecaca', padding: '4px 8px' }}
+                            title="Delete email log"
+                            onClick={() => handleDeleteEmailLog(log.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </td>
                       </tr>
                     ))

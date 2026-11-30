@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { printEmailLogsReport } from '../utils/printEmailLogs';
 import {
   Users, BookOpen, GraduationCap, DollarSign, Mail, Trash2, RotateCcw,
-  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight
+  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer
 } from 'lucide-react';
 
 export const SuperAdminDashboard = () => {
@@ -1049,9 +1050,54 @@ export const SuperAdminDashboard = () => {
           </div>
 
           <div className="content-card">
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
               <h3 className="card-title">Outbound Email Audit Trail</h3>
-              <span className="badge badge-paid">MySQL email_logs</span>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => printEmailLogsReport(emailLogs, `${schoolInfo.school_name || 'School'} — Email Audit Trail`)}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Printer size={14} /> Print
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: '#b45309', borderColor: '#fde68a' }}
+                  onClick={async () => {
+                    if (!window.confirm('Ma hubtaa inaad tirtirto dhammaan emails-ka FAILED ah?')) return;
+                    try {
+                      const res = await apiRequest('/reports/email-logs?status=failed', { method: 'DELETE' });
+                      showNotification(res.message || 'Failed email logs cleared.');
+                      loadData();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  }}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Trash2 size={14} /> Clear Failed
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                  onClick={async () => {
+                    if (!window.confirm('Ma hubtaa inaad tirtirto dhammaan email logs-ka?')) return;
+                    try {
+                      const res = await apiRequest('/reports/email-logs', { method: 'DELETE' });
+                      showNotification(res.message || 'All email logs cleared.');
+                      loadData();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  }}
+                  disabled={emailLogs.length === 0}
+                >
+                  <Trash2 size={14} /> Delete All
+                </button>
+              </div>
             </div>
             <div className="table-responsive">
               <table>
@@ -1062,26 +1108,54 @@ export const SuperAdminDashboard = () => {
                     <th>Event Type</th>
                     <th>Subject</th>
                     <th>Status</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {emailLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                        {new Date(log.sent_at).toLocaleString()}
-                      </td>
-                      <td><strong>{log.recipient_email}</strong></td>
-                      <td>
-                        <span className="role-pill role-teacher">{log.event_type}</span>
-                      </td>
-                      <td>{log.subject}</td>
-                      <td>
-                        <span className={`badge ${log.status === 'sent' ? 'badge-paid' : 'badge-unpaid'}`}>
-                          {log.status.toUpperCase()}
-                        </span>
+                  {emailLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
+                        No email logs found.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    emailLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                          {new Date(log.sent_at).toLocaleString()}
+                        </td>
+                        <td><strong>{log.recipient_email}</strong></td>
+                        <td>
+                          <span className="role-pill role-teacher">{log.event_type}</span>
+                        </td>
+                        <td>{log.subject}</td>
+                        <td>
+                          <span className={`badge ${log.status === 'sent' ? 'badge-paid' : 'badge-unpaid'}`}>
+                            {log.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ color: 'var(--danger)', borderColor: '#fecaca', padding: '4px 8px' }}
+                            title="Delete email log"
+                            onClick={async () => {
+                              try {
+                                await apiRequest(`/reports/email-logs/${log.id}`, { method: 'DELETE' });
+                                setEmailLogs((prev) => prev.filter((item) => item.id !== log.id));
+                                showNotification('Email log deleted.');
+                              } catch (err) {
+                                alert(err.message);
+                              }
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
