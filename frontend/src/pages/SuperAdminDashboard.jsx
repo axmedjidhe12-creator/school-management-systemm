@@ -20,6 +20,7 @@ export const SuperAdminDashboard = () => {
   const [studentClassFilter, setStudentClassFilter] = useState('');
   const [fees, setFees] = useState([]);
   const [feeFilter, setFeeFilter] = useState('');
+  const [feeSearch, setFeeSearch] = useState('');
   const [emailLogs, setEmailLogs] = useState([]);
   const [trash, setTrash] = useState({ users: [], classes: [] });
   const [schoolInfo, setSchoolInfo] = useState({
@@ -1036,14 +1037,34 @@ export const SuperAdminDashboard = () => {
       })()}
 
       {/* TAB 5: FEE INSPECTION */}
-      {activeTab === 'fees' && (
+      {activeTab === 'fees' && (() => {
+        const fq = feeSearch.trim().toLowerCase();
+        const filteredFees = fees.filter((f) =>
+          !fq ||
+          f.student_name?.toLowerCase().includes(fq) ||
+          f.admission_no?.toLowerCase().includes(fq) ||
+          f.class_name?.toLowerCase().includes(fq)
+        );
+
+        return (
         <div className="content-card">
-          <div className="card-header">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
             <div>
               <h3 className="card-title">School Fee Inspection</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Track tuition balances, paid statuses, and dispatch receipts</p>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ paddingLeft: '30px', width: '210px', fontSize: '0.84rem' }}
+                  placeholder="Raadi magaca ardayga / ID..."
+                  value={feeSearch}
+                  onChange={(e) => setFeeSearch(e.target.value)}
+                />
+              </div>
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
@@ -1052,7 +1073,7 @@ export const SuperAdminDashboard = () => {
                     title: `${schoolInfo.school_name || 'School'} — Tuition Fee Report`,
                     subtitle: feeFilter ? `Filter: ${feeFilter.toUpperCase()}` : 'All Fee Statuses',
                     columns: ['#', 'Student', 'Admission No', 'Class', 'Amount Due', 'Amount Paid', 'Remaining', 'Status', 'Due Date'],
-                    rows: fees.map((f, i) => [
+                    rows: filteredFees.map((f, i) => [
                       i + 1,
                       f.student_name,
                       f.admission_no,
@@ -1097,7 +1118,14 @@ export const SuperAdminDashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {fees.map((f) => (
+                {filteredFees.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                      Ardaygan lama helin.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredFees.map((f) => (
                   <tr key={f.id}>
                     <td>
                       <strong>{f.student_name}</strong>
@@ -1130,12 +1158,14 @@ export const SuperAdminDashboard = () => {
                       )}
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 6: EMAIL LOGS & ANNOUNCEMENTS */}
       {activeTab === 'emails' && (
