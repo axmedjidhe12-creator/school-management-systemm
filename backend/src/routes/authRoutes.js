@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { login, biometricLogin, getProfile } = require('../controllers/authController');
+const { login, biometricLogin, getProfile, changePassword } = require('../controllers/authController');
 const { verifyToken } = require('../middleware/auth');
 const { authLimiter } = require('../middleware/rateLimiter');
 
@@ -8,7 +8,8 @@ const { authLimiter } = require('../middleware/rateLimiter');
 router.post('/login', authLimiter, login);
 router.post('/biometric', authLimiter, biometricLogin);
 
-// Authenticated current profile route
+// Authenticated routes
 router.get('/profile', verifyToken, getProfile);
+router.post('/change-password', verifyToken, changePassword);
 
 module.exports = router;

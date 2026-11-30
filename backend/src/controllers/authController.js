@@ -137,8 +137,37 @@ const getProfile = async (req, res, next) => {
   }
 };
 
+// POST /api/auth/change-password
+const changePassword = async (req, res, next) => {
+  try {
+    const { current_password, new_password } = req.body;
+    if (!current_password || !new_password) {
+      return res.status(400).json({ success: false, message: 'current_password and new_password are required.' });
+    }
+    if (new_password.length < 6) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+    }
+
+    const [[user]] = await pool.query(
+      'SELECT id, password_hash FROM users WHERE id = ? AND deleted_at IS NULL',
+      [req.user.id]
+    );
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+    const isMatch = await bcrypt.compare(current_password, user.password_hash);
+    if (!isMatch) return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+
+    const hash = await bcrypt.hash(new_password, 10);
+    await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, req.user.id]);
+    res.json({ success: true, message: 'Password changed successfully.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   login,
   biometricLogin,
-  getProfile
+  getProfile,
+  changePassword
 };
