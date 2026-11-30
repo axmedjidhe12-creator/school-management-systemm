@@ -124,18 +124,26 @@ export const StudentPortal = () => {
               <tr>
                 <th>Subject</th>
                 <th>Academic Term</th>
-                <th>Points / Grade</th>
+                <th>Exam 1 (20)</th>
+                <th>Exam 2 (20)</th>
+                <th>Book Eval (10)</th>
+                <th>Final (50)</th>
+                <th>Total / 100</th>
                 <th>Teacher Performance Remarks</th>
               </tr>
             </thead>
             <tbody>
               {exams.length === 0 ? (
-                <tr><td colSpan="4" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No exam marks recorded yet.</td></tr>
+                <tr><td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No exam marks recorded yet.</td></tr>
               ) : (
                 exams.map((ex) => (
                   <tr key={ex.id}>
                     <td><strong>{ex.subject}</strong></td>
                     <td>{ex.term}</td>
+                    <td>{ex.exam1_marks ?? '-'}</td>
+                    <td>{ex.exam2_marks ?? '-'}</td>
+                    <td>{ex.book_evaluation ?? '-'}</td>
+                    <td>{ex.final_marks ?? '-'}</td>
                     <td>
                       <span style={{
                         fontSize: '1.05rem',

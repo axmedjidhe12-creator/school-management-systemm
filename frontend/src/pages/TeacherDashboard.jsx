@@ -7,6 +7,35 @@ import {
   CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock
 } from 'lucide-react';
 
+const EXAM_COMPONENTS = [
+  { key: 'exam1_marks', label: 'Exam 1', max: 20 },
+  { key: 'exam2_marks', label: 'Exam 2', max: 20 },
+  { key: 'book_evaluation', label: 'Book Eval', max: 10 },
+  { key: 'final_marks', label: 'Final', max: 50 }
+];
+
+const emptyScoreRow = () => ({
+  exam1_marks: '',
+  exam2_marks: '',
+  book_evaluation: '',
+  final_marks: '',
+  remarks: ''
+});
+
+const computeRowTotal = (row) => {
+  if (!row) return '';
+  const hasAny = EXAM_COMPONENTS.some(
+    ({ key }) => row[key] !== '' && row[key] !== null && row[key] !== undefined && !Number.isNaN(Number(row[key]))
+  );
+  if (!hasAny) return '';
+  const sum = EXAM_COMPONENTS.reduce((acc, { key, max }) => {
+    const val = row[key];
+    if (val === '' || val === null || val === undefined || Number.isNaN(Number(val))) return acc;
+    return acc + Math.min(max, Math.max(0, Number(val)));
+  }, 0);
+  return Math.min(100, Number(sum.toFixed(2)));
+};
+
 export const TeacherDashboard = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('exams'); // Default to exams so teachers see Excel grid immediately!
@@ -83,10 +112,15 @@ export const TeacherDashboard = () => {
           ex.subject?.toLowerCase() === spreadsheetSubject.trim().toLowerCase() &&
           ex.term === spreadsheetTerm
       );
-      initialScores[s.student_id] = {
-        points: existingExam ? String(existingExam.points) : '',
-        remarks: existingExam ? (existingExam.remarks || '') : ''
-      };
+      initialScores[s.student_id] = existingExam
+        ? {
+            exam1_marks: existingExam.exam1_marks !== null && existingExam.exam1_marks !== undefined ? String(existingExam.exam1_marks) : '',
+            exam2_marks: existingExam.exam2_marks !== null && existingExam.exam2_marks !== undefined ? String(existingExam.exam2_marks) : '',
+            book_evaluation: existingExam.book_evaluation !== null && existingExam.book_evaluation !== undefined ? String(existingExam.book_evaluation) : '',
+            final_marks: existingExam.final_marks !== null && existingExam.final_marks !== undefined ? String(existingExam.final_marks) : '',
+            remarks: existingExam.remarks || ''
+          }
+        : emptyScoreRow();
     });
     setSpreadsheetScores(initialScores);
   }, [students, exams, spreadsheetSubject, spreadsheetTerm]);
@@ -110,13 +144,35 @@ export const TeacherDashboard = () => {
     return { grade: 'F', label: 'Dhacay (Needs Improvement)', color: '#dc2626', bg: '#fee2e2' };
   };
 
-  // Update a single cell in the spreadsheet
-  const handleScoreChange = (studentId, field, val) => {
+  // Update a single cell in the spreadsheet (with max mark clamping for exam components)
+  const handleScoreChange = (studentId, field, val, max = null) => {
+    let nextVal = val;
+    if (max !== null && val !== '') {
+      const num = Number(val);
+      if (!Number.isNaN(num)) {
+        if (num > max) nextVal = String(max);
+        else if (num < 0) nextVal = '0';
+      }
+    }
     setSpreadsheetScores((prev) => ({
       ...prev,
       [studentId]: {
-        ...(prev[studentId] || { points: '', remarks: '' }),
-        [field]: val
+        ...(prev[studentId] || emptyScoreRow()),
+        [field]: nextVal
+      }
+    }));
+  };
+
+  // Reset all 4 mark fields for a single student row
+  const handleResetStudentRow = (studentId) => {
+    setSpreadsheetScores((prev) => ({
+      ...prev,
+      [studentId]: {
+        ...(prev[studentId] || emptyScoreRow()),
+        exam1_marks: '',
+        exam2_marks: '',
+        book_evaluation: '',
+        final_marks: ''
       }
     }));
   };
@@ -126,7 +182,7 @@ export const TeacherDashboard = () => {
     setSpreadsheetScores((prev) => {
       const updated = { ...prev };
       Object.keys(updated).forEach((id) => {
-        if (updated[id].points !== '' && !updated[id].remarks) {
+        if (computeRowTotal(updated[id]) !== '' && !updated[id].remarks) {
           updated[id] = { ...updated[id], remarks: phrase };
         }
       });
@@ -139,7 +195,7 @@ export const TeacherDashboard = () => {
     if (!window.confirm('Ma hubtaa inaad tirtirto dhammaan dhibcaha aad ku qortay shaxda?')) return;
     const cleared = {};
     students.forEach((s) => {
-      cleared[s.student_id] = { points: '', remarks: '' };
+      cleared[s.student_id] = emptyScoreRow();
     });
     setSpreadsheetScores(cleared);
   };
@@ -151,7 +207,11 @@ export const TeacherDashboard = () => {
     try {
       const scoresPayload = Object.entries(spreadsheetScores).map(([student_id, data]) => ({
         student_id: Number(student_id),
-        points: data.points,
+        exam1_marks: data.exam1_marks,
+        exam2_marks: data.exam2_marks,
+        book_evaluation: data.book_evaluation,
+        final_marks: data.final_marks,
+        points: computeRowTotal(data),
         remarks: data.remarks
       }));
 
@@ -203,8 +263,8 @@ export const TeacherDashboard = () => {
 
   // Statistics calculation for the spreadsheet
   const scoreValues = Object.values(spreadsheetScores)
-    .map((s) => s.points)
-    .filter((p) => p !== '' && p !== null && !isNaN(p))
+    .map((s) => computeRowTotal(s))
+    .filter((p) => p !== '' && p !== null && !Number.isNaN(p))
     .map(Number);
 
   const totalGraded = scoreValues.length;
@@ -347,8 +407,8 @@ export const TeacherDashboard = () => {
                   value={spreadsheetTerm}
                   onChange={(e) => setSpreadsheetTerm(e.target.value)}
                 >
-                  <option value="Term 1 - 2026">Term 1 - 2026</option>
-                  <option value="Term 2 - 2026">Term 2 - 2026</option>
+                  <option value="Term 1 - 2026">Term 1 - 2026 (Term One: 20+20+10+50)</option>
+                  <option value="Term 2 - 2026">Term 2 - 2026 (Term Two: 20+20+10+50)</option>
                   <option value="Midterm Exam 2026">Midterm Exam 2026</option>
                   <option value="Final Exam 2026">Final Exam 2026</option>
                   <option value="Monthly Assessment">Monthly Assessment</option>
@@ -446,23 +506,29 @@ export const TeacherDashboard = () => {
                     <thead>
                       <tr>
                         <th className="class-list-name-th">Name</th>
-                        <th className="class-list-grid-th" style={{ width: '130px' }}>Score / 100</th>
-                        <th className="class-list-grid-th" style={{ width: '80px' }}>Grade</th>
-                        <th className="class-list-grid-th" style={{ minWidth: '200px' }}>Remarks (Faallo)</th>
+                        {EXAM_COMPONENTS.map((comp) => (
+                          <th key={comp.key} className="class-list-grid-th" style={{ width: '105px' }}>
+                            {comp.label} / {comp.max}
+                          </th>
+                        ))}
+                        <th className="class-list-grid-th" style={{ width: '95px' }}>Total / 100</th>
+                        <th className="class-list-grid-th" style={{ width: '75px' }}>Grade</th>
+                        <th className="class-list-grid-th" style={{ minWidth: '180px' }}>Remarks (Faallo)</th>
                         <th className="class-list-grid-th" style={{ width: '64px' }}>Reset</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredStudents.length === 0 ? (
                         <tr>
-                          <td colSpan="5" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', background: '#ffffff' }}>
+                          <td colSpan="9" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', background: '#ffffff' }}>
                             Ma jiro arday la helay. Fadlan dooro fasal kale ama hubi raadintaada.
                           </td>
                         </tr>
                       ) : (
                         filteredStudents.map((s, index) => {
-                          const currentData = spreadsheetScores[s.student_id] || { points: '', remarks: '' };
-                          const gradeInfo = getGradeInfo(currentData.points);
+                          const currentData = spreadsheetScores[s.student_id] || emptyScoreRow();
+                          const totalScore = computeRowTotal(currentData);
+                          const gradeInfo = getGradeInfo(totalScore);
 
                           return (
                             <tr key={s.student_id}>
@@ -475,36 +541,52 @@ export const TeacherDashboard = () => {
                                 </div>
                               </td>
 
-                              {/* Score Input Cell */}
-                              <td className="class-list-grid-td" style={{ background: currentData.points !== '' ? '#dcfce7' : '#eef7ff' }}>
-                                <input
-                                  ref={(el) => (scoreInputRefs.current[s.student_id] = el)}
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  step="0.5"
-                                  placeholder="0 - 100"
-                                  className="class-list-score-input"
-                                  value={currentData.points}
-                                  onChange={(e) => handleScoreChange(s.student_id, 'points', e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === 'ArrowDown') {
-                                      e.preventDefault();
-                                      const nextStudent = filteredStudents[index + 1];
-                                      if (nextStudent && scoreInputRefs.current[nextStudent.student_id]) {
-                                        scoreInputRefs.current[nextStudent.student_id].focus();
-                                        scoreInputRefs.current[nextStudent.student_id].select();
-                                      }
-                                    } else if (e.key === 'ArrowUp') {
-                                      e.preventDefault();
-                                      const prevStudent = filteredStudents[index - 1];
-                                      if (prevStudent && scoreInputRefs.current[prevStudent.student_id]) {
-                                        scoreInputRefs.current[prevStudent.student_id].focus();
-                                        scoreInputRefs.current[prevStudent.student_id].select();
-                                      }
-                                    }
-                                  }}
-                                />
+                              {/* 4 Exam Breakdown Inputs (20 + 20 + 10 + 50 = 100) */}
+                              {EXAM_COMPONENTS.map((comp) => {
+                                const cellVal = currentData[comp.key] ?? '';
+                                return (
+                                  <td
+                                    key={comp.key}
+                                    className="class-list-grid-td"
+                                    style={{ background: cellVal !== '' ? '#dcfce7' : '#eef7ff' }}
+                                  >
+                                    <input
+                                      ref={(el) => (scoreInputRefs.current[`${s.student_id}_${comp.key}`] = el)}
+                                      type="number"
+                                      min="0"
+                                      max={comp.max}
+                                      step="0.5"
+                                      placeholder={`0 - ${comp.max}`}
+                                      className="class-list-score-input"
+                                      value={cellVal}
+                                      onChange={(e) => handleScoreChange(s.student_id, comp.key, e.target.value, comp.max)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                                          e.preventDefault();
+                                          const nextStudent = filteredStudents[index + 1];
+                                          const nextRef = nextStudent && scoreInputRefs.current[`${nextStudent.student_id}_${comp.key}`];
+                                          if (nextRef) {
+                                            nextRef.focus();
+                                            nextRef.select();
+                                          }
+                                        } else if (e.key === 'ArrowUp') {
+                                          e.preventDefault();
+                                          const prevStudent = filteredStudents[index - 1];
+                                          const prevRef = prevStudent && scoreInputRefs.current[`${prevStudent.student_id}_${comp.key}`];
+                                          if (prevRef) {
+                                            prevRef.focus();
+                                            prevRef.select();
+                                          }
+                                        }
+                                      }}
+                                    />
+                                  </td>
+                                );
+                              })}
+
+                              {/* Auto-calculated Total / 100 */}
+                              <td className="class-list-grid-td" style={{ textAlign: 'center', fontWeight: 800, fontSize: '0.95rem', color: gradeInfo.color, background: totalScore !== '' ? '#f8fafc' : '#eef7ff' }}>
+                                {totalScore !== '' ? `${totalScore}` : '-'}
                               </td>
 
                               {/* Grade Cell */}
@@ -540,7 +622,7 @@ export const TeacherDashboard = () => {
                               <td className="class-list-grid-td" style={{ textAlign: 'center' }}>
                                 <button
                                   type="button"
-                                  onClick={() => handleScoreChange(s.student_id, 'points', '')}
+                                  onClick={() => handleResetStudentRow(s.student_id)}
                                   className="btn btn-outline btn-sm"
                                   style={{ padding: '2px 7px', fontSize: '0.75rem', color: '#475569', background: '#ffffff' }}
                                   title="Nadiifi safkan"
@@ -608,7 +690,11 @@ export const TeacherDashboard = () => {
                       <th>Admission No</th>
                       <th>Student Name</th>
                       <th>Subject</th>
-                      <th>Score / Points</th>
+                      <th>Exam 1 (20)</th>
+                      <th>Exam 2 (20)</th>
+                      <th>Book (10)</th>
+                      <th>Final (50)</th>
+                      <th>Total / 100</th>
                       <th>Grade</th>
                       <th>Term</th>
                       <th>Teacher Remarks</th>
@@ -617,7 +703,7 @@ export const TeacherDashboard = () => {
                   <tbody>
                     {exams.length === 0 ? (
                       <tr>
-                        <td colSpan="7" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                        <td colSpan="11" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
                           Weli wax dhibco ah looma xareyn fasalkan.
                         </td>
                       </tr>
@@ -629,6 +715,10 @@ export const TeacherDashboard = () => {
                             <td><code>{ex.admission_no}</code></td>
                             <td><strong>{ex.student_name}</strong></td>
                             <td>{ex.subject}</td>
+                            <td>{ex.exam1_marks ?? '-'}</td>
+                            <td>{ex.exam2_marks ?? '-'}</td>
+                            <td>{ex.book_evaluation ?? '-'}</td>
+                            <td>{ex.final_marks ?? '-'}</td>
                             <td>
                               <strong style={{ color: gradeInfo.color, fontSize: '1rem' }}>
                                 {ex.points}

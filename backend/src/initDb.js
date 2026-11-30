@@ -36,6 +36,30 @@ const initDatabase = async () => {
       );
     }
 
+    // 3️⃣ Ensure exams_performance has breakdown columns (20 Exam1 + 20 Exam2 + 10 Book Eval + 50 Final = 100)
+    const breakdownColumns = [
+      { name: 'exam1_marks', def: 'DECIMAL(5, 2) DEFAULT NULL AFTER `subject`' },
+      { name: 'exam2_marks', def: 'DECIMAL(5, 2) DEFAULT NULL AFTER `exam1_marks`' },
+      { name: 'book_evaluation', def: 'DECIMAL(5, 2) DEFAULT NULL AFTER `exam2_marks`' },
+      { name: 'final_marks', def: 'DECIMAL(5, 2) DEFAULT NULL AFTER `book_evaluation`' }
+    ];
+
+    for (const col of breakdownColumns) {
+      const [existingCols] = await pool.query(
+        `SELECT COLUMN_NAME
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'exams_performance'
+           AND COLUMN_NAME = ?`,
+        [col.name]
+      );
+
+      if (existingCols.length === 0) {
+        await pool.query(`ALTER TABLE exams_performance ADD COLUMN \`${col.name}\` ${col.def}`);
+        console.log(`✅ Added column exams_performance.${col.name}`);
+      }
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

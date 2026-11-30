@@ -107,8 +107,37 @@ const sendEmail = async ({ school_id, to, subject, html, text, eventType }) => {
 };
 
 // 1. Template: Exam Results Published
-const sendExamResultEmail = async ({ school_id, to, studentName, subjectName, points, term, remarks }) => {
+const sendExamResultEmail = async ({
+  school_id,
+  to,
+  studentName,
+  subjectName,
+  points,
+  exam1_marks,
+  exam2_marks,
+  book_evaluation,
+  final_marks,
+  term,
+  remarks
+}) => {
   const subject = `Academic Performance Update: ${subjectName} (${term})`;
+  const hasBreakdown =
+    exam1_marks !== null && exam1_marks !== undefined ||
+    exam2_marks !== null && exam2_marks !== undefined ||
+    book_evaluation !== null && book_evaluation !== undefined ||
+    final_marks !== null && final_marks !== undefined;
+
+  const breakdownHtml = hasBreakdown
+    ? `
+        <p style="margin: 0 0 8px 0; font-size: 13px; color: #475569;">
+          <strong>Exam 1 (20):</strong> ${exam1_marks ?? '-'} &nbsp;|&nbsp;
+          <strong>Exam 2 (20):</strong> ${exam2_marks ?? '-'} &nbsp;|&nbsp;
+          <strong>Book Evaluation (10):</strong> ${book_evaluation ?? '-'} &nbsp;|&nbsp;
+          <strong>Final (50):</strong> ${final_marks ?? '-'}
+        </p>
+      `
+    : '';
+
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;">
       <h2 style="color: #1a56db; margin-top: 0;">Academic Grade Published</h2>
@@ -116,7 +145,8 @@ const sendExamResultEmail = async ({ school_id, to, studentName, subjectName, po
       <p>Your academic performance report for <strong>${term}</strong> has been updated:</p>
       <div style="background: #f8fafc; border-left: 4px solid #1a56db; padding: 16px; margin: 20px 0;">
         <p style="margin: 0 0 8px 0;"><strong>Subject:</strong> ${subjectName}</p>
-        <p style="margin: 0 0 8px 0;"><strong>Score / Points:</strong> <span style="font-size: 18px; font-weight: bold; color: #059669;">${points} / 100</span></p>
+        ${breakdownHtml}
+        <p style="margin: 0 0 8px 0;"><strong>Total Score / Points:</strong> <span style="font-size: 18px; font-weight: bold; color: #059669;">${points} / 100</span></p>
         <p style="margin: 0;"><strong>Teacher Remarks:</strong> <em>"${remarks || 'Satisfactory work.'}"</em></p>
       </div>
       <p>Log in to your student portal to review your cumulative record.</p>

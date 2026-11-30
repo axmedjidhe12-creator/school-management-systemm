@@ -1,6 +1,38 @@
 const pool = require('../config/db');
 const { sendExamResultEmail } = require('../utils/emailService');
 
+const hasNumericValue = (val) => val !== '' && val !== null && val !== undefined && !Number.isNaN(Number(val));
+const clampMark = (val, max) => Math.min(max, Math.max(0, Number(val)));
+
+/**
+ * Normalizes breakdown marks (20 Exam1 + 20 Exam2 + 10 Book Eval + 50 Final = 100)
+ * and falls back to legacy single `points` when no breakdown fields are supplied.
+ */
+const parseExamMarks = (item = {}) => {
+  const exam1 = hasNumericValue(item.exam1_marks) ? clampMark(item.exam1_marks, 20) : null;
+  const exam2 = hasNumericValue(item.exam2_marks) ? clampMark(item.exam2_marks, 20) : null;
+  const bookEval = hasNumericValue(item.book_evaluation) ? clampMark(item.book_evaluation, 10) : null;
+  const finalMarks = hasNumericValue(item.final_marks) ? clampMark(item.final_marks, 50) : null;
+
+  const hasBreakdown = exam1 !== null || exam2 !== null || bookEval !== null || finalMarks !== null;
+  let points = null;
+
+  if (hasBreakdown) {
+    const sum = (exam1 || 0) + (exam2 || 0) + (bookEval || 0) + (finalMarks || 0);
+    points = Math.min(100, Number(sum.toFixed(2)));
+  } else if (hasNumericValue(item.points)) {
+    points = clampMark(item.points, 100);
+  }
+
+  return {
+    exam1_marks: exam1,
+    exam2_marks: exam2,
+    book_evaluation: bookEval,
+    final_marks: finalMarks,
+    points
+  };
+};
+
 // GET /api/exams
 const getExams = async (req, res, next) => {
   try {
@@ -8,7 +40,9 @@ const getExams = async (req, res, next) => {
     const { student_id, class_id, term } = req.query;
 
     let query = `
-      SELECT e.id, e.school_id, e.student_id, e.subject, e.points, e.term, e.remarks,
+      SELECT e.id, e.school_id, e.student_id, e.subject,
+             e.exam1_marks, e.exam2_marks, e.book_evaluation, e.final_marks,
+             e.points, e.term, e.remarks,
              u.full_name AS student_name, u.email AS student_email,
              st.admission_no, c.class_name
       FROM exams_performance e
@@ -61,19 +95,32 @@ const getExams = async (req, res, next) => {
 const recordExam = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
-    const { student_id, subject, points, term, remarks, notify_student } = req.body;
+    const { student_id, subject, term, remarks, notify_student } = req.body;
+    const parsed = parseExamMarks(req.body);
 
-    if (!student_id || !subject || points === undefined || !term) {
+    if (!student_id || !subject || parsed.points === null || !term) {
       return res.status(400).json({
         success: false,
-        message: 'student_id, subject, points, and term are required.'
+        message: 'student_id, subject, marks/points, and term are required.'
       });
     }
 
     const [result] = await pool.query(
-      `INSERT INTO exams_performance (school_id, student_id, subject, points, term, remarks)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [schoolId, student_id, subject.trim(), Number(points), term.trim(), remarks ? remarks.trim() : null]
+      `INSERT INTO exams_performance
+         (school_id, student_id, subject, exam1_marks, exam2_marks, book_evaluation, final_marks, points, term, remarks)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        schoolId,
+        student_id,
+        subject.trim(),
+        parsed.exam1_marks,
+        parsed.exam2_marks,
+        parsed.book_evaluation,
+        parsed.final_marks,
+        parsed.points,
+        term.trim(),
+        remarks ? remarks.trim() : null
+      ]
     );
 
     // Automated SendGrid Email Notification
@@ -92,7 +139,11 @@ const recordExam = async (req, res, next) => {
           to: students[0].email,
           studentName: students[0].full_name,
           subjectName: subject.trim(),
-          points: Number(points),
+          points: parsed.points,
+          exam1_marks: parsed.exam1_marks,
+          exam2_marks: parsed.exam2_marks,
+          book_evaluation: parsed.book_evaluation,
+          final_marks: parsed.final_marks,
           term: term.trim(),
           remarks: remarks || ''
         });
@@ -133,11 +184,11 @@ const recordBatchExams = async (req, res, next) => {
     const notificationsToSend = [];
 
     for (const item of scores) {
-      if (item.points === '' || item.points === null || item.points === undefined) {
+      const parsed = parseExamMarks(item);
+      if (parsed.points === null) {
         continue; // skip unentered rows
       }
 
-      const pointsNum = Math.min(100, Math.max(0, Number(item.points)));
       const remarksText = item.remarks ? item.remarks.trim() : null;
       const studentId = Number(item.student_id);
 
@@ -151,15 +202,35 @@ const recordBatchExams = async (req, res, next) => {
       if (existing.length > 0) {
         await connection.query(
           `UPDATE exams_performance 
-           SET points = ?, remarks = ? 
+           SET exam1_marks = ?, exam2_marks = ?, book_evaluation = ?, final_marks = ?, points = ?, remarks = ? 
            WHERE id = ?`,
-          [pointsNum, remarksText, existing[0].id]
+          [
+            parsed.exam1_marks,
+            parsed.exam2_marks,
+            parsed.book_evaluation,
+            parsed.final_marks,
+            parsed.points,
+            remarksText,
+            existing[0].id
+          ]
         );
       } else {
         await connection.query(
-          `INSERT INTO exams_performance (school_id, student_id, subject, points, term, remarks)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [schoolId, studentId, effectiveSubject, pointsNum, term.trim(), remarksText]
+          `INSERT INTO exams_performance
+             (school_id, student_id, subject, exam1_marks, exam2_marks, book_evaluation, final_marks, points, term, remarks)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            schoolId,
+            studentId,
+            effectiveSubject,
+            parsed.exam1_marks,
+            parsed.exam2_marks,
+            parsed.book_evaluation,
+            parsed.final_marks,
+            parsed.points,
+            term.trim(),
+            remarksText
+          ]
         );
       }
       processedCount++;
@@ -167,7 +238,7 @@ const recordBatchExams = async (req, res, next) => {
       if (notify_students) {
         notificationsToSend.push({
           studentId,
-          points: pointsNum,
+          ...parsed,
           remarks: remarksText || ''
         });
       }
@@ -192,8 +263,12 @@ const recordBatchExams = async (req, res, next) => {
                 school_id: schoolId,
                 to: students[0].email,
                 studentName: students[0].full_name,
-                subjectName: subject.trim(),
+                subjectName: effectiveSubject,
                 points: item.points,
+                exam1_marks: item.exam1_marks,
+                exam2_marks: item.exam2_marks,
+                book_evaluation: item.book_evaluation,
+                final_marks: item.final_marks,
                 term: term.trim(),
                 remarks: item.remarks
               });
@@ -223,13 +298,25 @@ const updateExam = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const examId = req.params.id;
-    const { subject, points, term, remarks } = req.body;
+    const { subject, term, remarks } = req.body;
+    const parsed = parseExamMarks(req.body);
 
     const [result] = await pool.query(
       `UPDATE exams_performance
-       SET subject = ?, points = ?, term = ?, remarks = ?
+       SET subject = ?, exam1_marks = ?, exam2_marks = ?, book_evaluation = ?, final_marks = ?, points = ?, term = ?, remarks = ?
        WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
-      [subject.trim(), Number(points), term.trim(), remarks ? remarks.trim() : null, examId, schoolId]
+      [
+        subject.trim(),
+        parsed.exam1_marks,
+        parsed.exam2_marks,
+        parsed.book_evaluation,
+        parsed.final_marks,
+        parsed.points ?? 0,
+        term.trim(),
+        remarks ? remarks.trim() : null,
+        examId,
+        schoolId
+      ]
     );
 
     if (result.affectedRows === 0) {
