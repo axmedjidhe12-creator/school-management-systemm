@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { printEmailLogsReport } from '../utils/printEmailLogs';
 import { printTableReport } from '../utils/printTableReport';
 import {
-  Users, BookOpen, GraduationCap, DollarSign, Mail, Trash2, RotateCcw,
+  Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer
 } from 'lucide-react';
 
@@ -448,7 +448,7 @@ export const SuperAdminDashboard = () => {
           className={`tab-btn ${activeTab === 'fees' ? 'active' : ''}`}
           onClick={() => setActiveTab('fees')}
         >
-          <DollarSign size={16} /> Fee Inspection
+          <Banknote size={16} /> Fee Inspection
         </button>
         <button
           className={`tab-btn ${activeTab === 'emails' ? 'active' : ''}`}
@@ -500,11 +500,11 @@ export const SuperAdminDashboard = () => {
 
             <div className="stat-card">
               <div className="stat-icon" style={{ background: '#d1fae5', color: '#065f46' }}>
-                <DollarSign size={24} />
+                <Banknote size={24} />
               </div>
               <div>
                 <div className="stat-title">Fees Collected</div>
-                <div className="stat-value">${Number(stats.financials.total_collected).toLocaleString()}</div>
+                <div className="stat-value">{Number(stats.financials.total_collected).toLocaleString()} Birr</div>
               </div>
             </div>
           </div>
@@ -517,15 +517,15 @@ export const SuperAdminDashboard = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Total Billed:</span>
-                  <strong>${Number(stats.financials.total_billed).toLocaleString()}</strong>
+                  <strong>{Number(stats.financials.total_billed).toLocaleString()} Birr</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Collected:</span>
-                  <strong style={{ color: 'var(--success)' }}>${Number(stats.financials.total_collected).toLocaleString()}</strong>
+                  <strong style={{ color: 'var(--success)' }}>{Number(stats.financials.total_collected).toLocaleString()} Birr</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Outstanding Balance:</span>
-                  <strong style={{ color: 'var(--danger)' }}>${Number(stats.financials.total_outstanding).toLocaleString()}</strong>
+                  <strong style={{ color: 'var(--danger)' }}>{Number(stats.financials.total_outstanding).toLocaleString()} Birr</strong>
                 </div>
               </div>
             </div>
@@ -969,9 +969,9 @@ export const SuperAdminDashboard = () => {
                       f.student_name,
                       f.admission_no,
                       f.class_name,
-                      `$${Number(f.amount_due).toFixed(2)}`,
-                      `$${Number(f.amount_paid).toFixed(2)}`,
-                      `$${Number(f.balance).toFixed(2)}`,
+                      `${Number(f.amount_due).toFixed(2)} Birr`,
+                      `${Number(f.amount_paid).toFixed(2)} Birr`,
+                      `${Number(f.balance).toFixed(2)} Birr`,
                       (f.status || '').toUpperCase(),
                       new Date(f.due_date).toLocaleDateString()
                     ])
@@ -1016,10 +1016,10 @@ export const SuperAdminDashboard = () => {
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{f.admission_no}</div>
                     </td>
                     <td>{f.class_name}</td>
-                    <td>${Number(f.amount_due).toFixed(2)}</td>
-                    <td style={{ color: 'var(--success)', fontWeight: 600 }}>${Number(f.amount_paid).toFixed(2)}</td>
+                    <td>{Number(f.amount_due).toFixed(2)} Birr</td>
+                    <td style={{ color: 'var(--success)', fontWeight: 600 }}>{Number(f.amount_paid).toFixed(2)} Birr</td>
                     <td style={{ color: f.balance > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 700 }}>
-                      ${Number(f.balance).toFixed(2)}
+                      {Number(f.balance).toFixed(2)} Birr
                     </td>
                     <td>
                       <span className={`badge badge-${f.status}`}>
@@ -1033,7 +1033,7 @@ export const SuperAdminDashboard = () => {
                           className="btn btn-primary btn-sm"
                           onClick={() => setPaymentModal({ show: true, fee: f, amount: f.balance, notify: true })}
                         >
-                          <DollarSign size={14} /> Pay Fee
+                          <Banknote size={14} /> Pay Fee
                         </button>
                       ) : (
                         <span style={{ color: 'var(--success)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1596,7 +1596,7 @@ export const SuperAdminDashboard = () => {
               {!editingStudentId && (
                 <div className="form-grid-2">
                   <div className="form-group">
-                    <label className="form-label">Tuition Fee ($)</label>
+                    <label className="form-label">Tuition Fee (Birr)</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1679,11 +1679,11 @@ export const SuperAdminDashboard = () => {
             <form onSubmit={handleRecordPayment}>
               <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', marginBottom: '14px', fontSize: '0.85rem' }}>
                 <div>Student: <strong>{paymentModal.fee.student_name}</strong> ({paymentModal.fee.admission_no})</div>
-                <div>Remaining Balance: <strong style={{ color: 'var(--danger)' }}>${Number(paymentModal.fee.balance).toFixed(2)}</strong></div>
+                <div>Remaining Balance: <strong style={{ color: 'var(--danger)' }}>{Number(paymentModal.fee.balance).toFixed(2)} Birr</strong></div>
               </div>
 
               <div className="form-group">
-                <label className="form-label">Payment Amount ($)</label>
+                <label className="form-label">Payment Amount (Birr)</label>
                 <input
                   type="number"
                   step="0.01"

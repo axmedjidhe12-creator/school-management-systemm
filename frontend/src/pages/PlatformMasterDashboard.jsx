@@ -6,7 +6,7 @@ import { printTableReport } from '../utils/printTableReport';
 import {
   Building2, Palette, Wrench, ShieldCheck, Activity, Database, Server,
   Plus, CheckCircle, RefreshCw, Send, Check, Edit2, Trash2, Upload,
-  Mail, DollarSign, Users, GraduationCap, BookOpen, Layers, Copy,
+  Mail, Banknote, Users, GraduationCap, BookOpen, Layers, Copy,
   CheckCircle2, School, Globe, Key, Lock, Save, Printer
 } from 'lucide-react';
 
@@ -477,11 +477,11 @@ export const PlatformMasterDashboard = () => {
 
             <div className="stat-card">
               <div className="stat-icon" style={{ background: '#d1fae5', color: '#065f46' }}>
-                <DollarSign size={24} />
+                <Banknote size={24} />
               </div>
               <div>
                 <div className="stat-title">Total Platform Volume</div>
-                <div className="stat-value">${Number(overview.total_volume).toLocaleString()}</div>
+                <div className="stat-value">{Number(overview.total_volume).toLocaleString()} Birr</div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Platform Volume</div>
               </div>
             </div>
@@ -512,7 +512,7 @@ export const PlatformMasterDashboard = () => {
                         s.address || '-',
                         s.total_students || 0,
                         s.total_teachers || 0,
-                        `$${Number(s.total_collected || 0).toFixed(2)}`
+                        `${Number(s.total_collected || 0).toFixed(2)} Birr`
                       ])
                     })
                   }
@@ -562,7 +562,7 @@ export const PlatformMasterDashboard = () => {
                       <td><span className="badge badge-paid">{s.total_students} Students</span></td>
                       <td><span className="badge badge-partial">{s.total_teachers} Teachers</span></td>
                       <td><span className="badge badge-unpaid">{s.total_classes} Classes</span></td>
-                      <td><strong>${Number(s.total_collected || 0).toLocaleString()}</strong></td>
+                      <td><strong>{Number(s.total_collected || 0).toLocaleString()} Birr</strong></td>
                     </tr>
                   ))}
                 </tbody>

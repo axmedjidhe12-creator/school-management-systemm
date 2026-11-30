@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printTableReport } from '../utils/printTableReport';
-import { Award, CalendarCheck, DollarSign, CheckCircle2, AlertTriangle, Clock, Printer } from 'lucide-react';
+import { Award, CalendarCheck, Banknote, CheckCircle2, AlertTriangle, Clock, Printer } from 'lucide-react';
 
 export const StudentPortal = () => {
   const { user } = useAuth();
@@ -102,12 +102,12 @@ export const StudentPortal = () => {
             background: feeRecord?.status === 'paid' ? '#ecfdf5' : '#fff7ed',
             color: feeRecord?.status === 'paid' ? '#059669' : '#ea580c'
           }}>
-            <DollarSign size={24} />
+            <Banknote size={24} />
           </div>
           <div>
             <div className="stat-title">Fee Balance</div>
             <div className="stat-value" style={{ color: feeRecord?.balance > 0 ? '#dc2626' : '#059669' }}>
-              ${feeRecord ? Number(feeRecord.balance).toFixed(2) : '0.00'}
+              {feeRecord ? Number(feeRecord.balance).toFixed(2) : '0.00'} Birr
             </div>
           </div>
         </div>
@@ -267,18 +267,18 @@ export const StudentPortal = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', background: '#f8fafc', padding: '16px', borderRadius: '8px' }}>
             <div>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Total Amount Due:</span>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>${Number(feeRecord.amount_due).toFixed(2)}</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{Number(feeRecord.amount_due).toFixed(2)} Birr</div>
             </div>
             <div>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Amount Paid:</span>
               <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--success)' }}>
-                ${Number(feeRecord.amount_paid).toFixed(2)}
+                {Number(feeRecord.amount_paid).toFixed(2)} Birr
               </div>
             </div>
             <div>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Remaining Balance:</span>
               <div style={{ fontSize: '1.25rem', fontWeight: 700, color: feeRecord.balance > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                ${Number(feeRecord.balance).toFixed(2)}
+                {Number(feeRecord.balance).toFixed(2)} Birr
               </div>
             </div>
             <div>

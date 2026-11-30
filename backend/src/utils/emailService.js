@@ -199,7 +199,7 @@ const sendFeeReceiptEmail = async ({ school_id, to, studentName, amountPaid, amo
   const isPaid = status === 'paid';
   const subject = isPaid
     ? `Tuition Payment Receipt - Fully Settled`
-    : `Tuition Fee Notification - Balance Remaining: $${balance.toFixed(2)}`;
+    : `Tuition Fee Notification - Balance Remaining: ${balance.toFixed(2)} Birr`;
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;">
@@ -209,16 +209,16 @@ const sendFeeReceiptEmail = async ({ school_id, to, studentName, amountPaid, amo
       <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
         <tr style="border-bottom: 1px solid #eee;">
           <td style="padding: 8px 0; color: #666;">Total Amount Due:</td>
-          <td style="padding: 8px 0; text-align: right; font-weight: bold;">$${Number(amountDue).toFixed(2)}</td>
+          <td style="padding: 8px 0; text-align: right; font-weight: bold;">${Number(amountDue).toFixed(2)} Birr</td>
         </tr>
         <tr style="border-bottom: 1px solid #eee;">
           <td style="padding: 8px 0; color: #666;">Total Amount Paid:</td>
-          <td style="padding: 8px 0; text-align: right; font-weight: bold; color: #059669;">$${Number(amountPaid).toFixed(2)}</td>
+          <td style="padding: 8px 0; text-align: right; font-weight: bold; color: #059669;">${Number(amountPaid).toFixed(2)} Birr</td>
         </tr>
         <tr style="border-bottom: 2px solid #1a56db;">
           <td style="padding: 8px 0; font-weight: bold;">Remaining Balance:</td>
           <td style="padding: 8px 0; text-align: right; font-weight: bold; color: ${isPaid ? '#059669' : '#dc2626'}; font-size: 16px;">
-            $${balance.toFixed(2)}
+            ${balance.toFixed(2)} Birr
           </td>
         </tr>
       </table>
