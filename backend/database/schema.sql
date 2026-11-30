@@ -44,7 +44,7 @@ CREATE TABLE `users` (
   `full_name` VARCHAR(255) NOT NULL,
   `email` VARCHAR(255) NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
-  `role` ENUM('super_admin', 'teacher', 'student') NOT NULL,
+  `role` ENUM('root_admin', 'super_admin', 'teacher', 'student') NOT NULL,
   `avatar_url` LONGTEXT DEFAULT NULL,
   `subject` VARCHAR(150) DEFAULT NULL,
   `assigned_classes` VARCHAR(255) DEFAULT NULL,

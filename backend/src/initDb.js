@@ -92,6 +92,25 @@ const initDatabase = async () => {
       }
     }
 
+    // 5️⃣ Ensure users.role ENUM supports 'root_admin' and Master Admin has root_admin role
+    const [roleCol] = await pool.query(
+      `SELECT COLUMN_TYPE
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'role'`
+    );
+    if (roleCol.length > 0 && !String(roleCol[0].COLUMN_TYPE).includes('root_admin')) {
+      await pool.query(
+        `ALTER TABLE users MODIFY COLUMN role ENUM('root_admin', 'super_admin', 'teacher', 'student') NOT NULL`
+      );
+      console.log('✅ Updated users.role ENUM to include root_admin');
+    }
+
+    await pool.query(
+      `UPDATE users SET role = 'root_admin' WHERE email = 'axmedjidhe12@gmail.com' AND deleted_at IS NULL AND role != 'root_admin'`
+    );
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);
