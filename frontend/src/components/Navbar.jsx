@@ -40,11 +40,11 @@ export const Navbar = () => {
               ) : (
                 <SomclassIcon size={38} />
               )}
-              <div>
-                <span style={{ fontWeight: 700 }}>
+              <div className="brand-text">
+                <span className="brand-title">
                   {user.school_name || 'SOMclass'}
                 </span>
-                <span style={{ fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--text-muted)', display: 'block' }}>
+                <span className="brand-subtitle">
                   {user.school_motto || 'Multi-Tenant System'}
                 </span>
               </div>

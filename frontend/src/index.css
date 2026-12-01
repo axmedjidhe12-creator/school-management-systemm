@@ -99,6 +99,25 @@ body {
   border-radius: 8px;
   object-fit: cover;
   border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.brand-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-title {
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.brand-subtitle {
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: var(--text-muted);
+  display: block;
 }
 
 .brand-icon {
@@ -1701,36 +1720,72 @@ tr:hover td {
 
   /* Global Dashboard Navbar Mobile */
   .nav-inner {
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 8px 12px;
+    gap: 10px;
   }
 
   .nav-inner .brand {
     min-width: 0;
     flex: 1;
     gap: 8px;
-    font-size: 0.95rem;
+    font-size: 0.85rem;
+    overflow: hidden;
   }
 
-  .nav-inner .brand span:last-child {
+  .brand-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-title {
+    font-size: 0.82rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-subtitle,
+  .nav-inner .brand span:last-child:not(.brand-title) {
     display: none !important;
   }
 
   .nav-user {
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
+  }
+
+  .user-badge {
+    gap: 6px;
+  }
+
+  .user-badge .avatar-img,
+  .user-badge .avatar-placeholder {
+    width: 30px;
+    height: 30px;
+    font-size: 0.72rem;
   }
 
   .user-badge .user-name {
     display: none;
   }
 
-  .main-content {
-    padding: 16px 12px;
+  .user-badge .role-pill {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+    white-space: nowrap;
   }
 
-  .card {
-    padding: 16px 14px;
+  .main-content {
+    padding: 14px 10px;
+  }
+
+  .card,
+  .content-card {
+    padding: 14px 12px;
+  }
+
+  .card-title {
+    font-size: 0.98rem;
   }
 
   .card-header {
@@ -1742,11 +1797,52 @@ tr:hover td {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     padding-bottom: 4px;
+    gap: 4px;
+  }
+
+  .tab-btn {
+    padding: 8px 10px;
+    font-size: 0.82rem;
+    flex-shrink: 0;
   }
 
   .stats-grid {
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    padding: 12px 10px;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .stat-card > div:last-child {
+    min-width: 0;
+  }
+
+  .stat-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 8px;
+  }
+
+  .stat-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .stat-title {
+    font-size: 0.72rem;
+    line-height: 1.2;
+  }
+
+  .stat-value {
+    font-size: 1.05rem;
+    line-height: 1.25;
+    white-space: nowrap;
   }
 
   /* Login Mobile */
