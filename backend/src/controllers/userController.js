@@ -257,10 +257,14 @@ const updateTeacher = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const teacherId = req.params.id;
-    const { full_name, email, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
+    const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
 
     if (!full_name || !email) {
       return res.status(400).json({ success: false, message: 'Full name and email are required.' });
+    }
+
+    if (password && String(password).trim().length < 6) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
     }
 
     let cleanTeacherCode = null;
@@ -278,11 +282,17 @@ const updateTeacher = async (req, res, next) => {
       }
     }
 
+    let newPasswordHash = null;
+    if (password && String(password).trim().length >= 6) {
+      const salt = await bcrypt.genSalt(10);
+      newPasswordHash = await bcrypt.hash(String(password).trim(), salt);
+    }
+
     await connection.beginTransaction();
 
     await connection.query(
       `UPDATE users
-       SET full_name = ?, email = ?, subject = ?, assigned_classes = ?, teacher_code = COALESCE(?, teacher_code), avatar_url = COALESCE(?, avatar_url)
+       SET full_name = ?, email = ?, subject = ?, assigned_classes = ?, teacher_code = COALESCE(?, teacher_code), password_hash = COALESCE(?, password_hash), avatar_url = COALESCE(?, avatar_url)
        WHERE id = ? AND school_id = ? AND role = 'teacher' AND deleted_at IS NULL`,
       [
         full_name.trim(),
@@ -290,6 +300,7 @@ const updateTeacher = async (req, res, next) => {
         subject ? subject.trim() : null,
         assigned_classes ? (Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes.trim()) : null,
         cleanTeacherCode,
+        newPasswordHash,
         avatar_url || null,
         teacherId,
         schoolId

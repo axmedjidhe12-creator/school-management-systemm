@@ -1749,7 +1749,7 @@ export const SuperAdminDashboard = () => {
                 />
               </div>
 
-              {!editingTeacherId && (
+              {!editingTeacherId ? (
                 <div className="form-group">
                   <label className="form-label">Temporary Password</label>
                   <input
@@ -1758,6 +1758,17 @@ export const SuperAdminDashboard = () => {
                     value={teacherForm.password}
                     onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })}
                     required
+                  />
+                </div>
+              ) : (
+                <div className="form-group">
+                  <label className="form-label">Reset Password (Optional - leave blank to keep current)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Enter new password (min. 6 characters)"
+                    value={teacherForm.password}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })}
                   />
                 </div>
               )}
