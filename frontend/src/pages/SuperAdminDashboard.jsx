@@ -40,6 +40,8 @@ export const SuperAdminDashboard = () => {
 
   // Class Modal (Create / Edit)
   const [selectedGradeView, setSelectedGradeView] = useState(null);
+  const [selectedSectionView, setSelectedSectionView] = useState(null);
+  const [sectionStudentSearch, setSectionStudentSearch] = useState('');
   const [showClassModal, setShowClassModal] = useState(false);
   const [editingClassId, setEditingClassId] = useState(null);
   const [newClassName, setNewClassName] = useState('');
@@ -660,14 +662,164 @@ export const SuperAdminDashboard = () => {
                 </table>
               </div>
             </>
-          ) : (
+          ) : selectedSectionView ? (() => {
+            const sq = sectionStudentSearch.trim().toLowerCase();
+            const sectionStudents = students.filter(
+              (s) =>
+                Number(s.class_id) === Number(selectedSectionView.id) &&
+                (!sq ||
+                  s.full_name?.toLowerCase().includes(sq) ||
+                  s.admission_no?.toLowerCase().includes(sq) ||
+                  s.email?.toLowerCase().includes(sq))
+            );
+            const totalInSection = students.filter(
+              (s) => Number(s.class_id) === Number(selectedSectionView.id)
+            ).length;
+
+            return (
+              <>
+                <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setSelectedSectionView(null);
+                        setSectionStudentSearch('');
+                      }}
+                    >
+                      <ArrowLeft size={15} /> Back to {selectedGradeView}
+                    </button>
+                    <div>
+                      <h3 className="card-title" style={{ margin: 0 }}>
+                        {selectedSectionView.class_name} — Students ({totalInSection}/40)
+                      </h3>
+                      <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '2px' }}>
+                        Form Master: {selectedSectionView.teacher_name || 'Unassigned'}
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div style={{ position: 'relative' }}>
+                      <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Raadi magaca ardayga / ID..."
+                        value={sectionStudentSearch}
+                        onChange={(e) => setSectionStudentSearch(e.target.value)}
+                        style={{ paddingLeft: '30px', width: '210px', height: '34px', fontSize: '0.84rem' }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() =>
+                        printTableReport({
+                          title: `${schoolInfo.school_name || 'School'} — ${selectedSectionView.class_name} Students`,
+                          subtitle: `Form Master: ${selectedSectionView.teacher_name || 'Unassigned'} • Total: ${sectionStudents.length}`,
+                          columns: ['#', 'Student Name', 'Admission No', 'Email', 'Fee Status'],
+                          rows: sectionStudents.map((s, i) => [
+                            i + 1,
+                            s.full_name,
+                            s.admission_no,
+                            s.email,
+                            (s.fee_status || 'unpaid').toUpperCase()
+                          ])
+                        })
+                      }
+                    >
+                      <Printer size={15} /> Print
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setEditingStudentId(null);
+                        setStudentForm({
+                          full_name: '',
+                          email: '',
+                          password: 'Password123!',
+                          class_id: selectedSectionView.id,
+                          admission_no: '',
+                          tuition_amount: 1500,
+                          avatar_url: ''
+                        });
+                        setShowStudentModal(true);
+                      }}
+                    >
+                      <Plus size={16} /> Register Student
+                    </button>
+                  </div>
+                </div>
+
+                <div className="table-responsive">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th style={{ width: '50px' }}>#</th>
+                        <th>Student Name</th>
+                        <th style={{ whiteSpace: 'nowrap' }}>Admission No</th>
+                        <th>Email</th>
+                        <th>Fee Status</th>
+                        <th style={{ width: '150px' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sectionStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                            No students enrolled in {selectedSectionView.class_name}.
+                          </td>
+                        </tr>
+                      ) : (
+                        sectionStudents.map((s, idx) => (
+                          <tr key={s.student_id}>
+                            <td style={{ color: 'var(--text-muted)' }}>{idx + 1}</td>
+                            <td><strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong></td>
+                            <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
+                            <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
+                            <td>
+                              <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
+                                {(s.fee_status || 'unpaid').toUpperCase()}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
+                                <button
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => handleOpenEditStudentModal(s)}
+                                >
+                                  <Edit2 size={13} /> Edit
+                                </button>
+                                <button
+                                  className="btn btn-outline btn-sm"
+                                  style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                                  onClick={() => handleDeleteUser(s.user_id, s.full_name)}
+                                >
+                                  <Trash2 size={13} /> Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })() : (
             <>
               <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
-                    onClick={() => setSelectedGradeView(null)}
+                    onClick={() => {
+                      setSelectedGradeView(null);
+                      setSelectedSectionView(null);
+                    }}
                   >
                     <ArrowLeft size={15} /> Back to Grades
                   </button>
@@ -727,7 +879,14 @@ export const SuperAdminDashboard = () => {
                       </tr>
                     ) : (
                       activeGradeSections.map((c) => (
-                        <tr key={c.id}>
+                        <tr
+                          key={c.id}
+                          onClick={() => {
+                            setSelectedSectionView(c);
+                            setSectionStudentSearch('');
+                          }}
+                          style={{ cursor: 'pointer' }}
+                        >
                           <td><strong>{c.class_name}</strong></td>
                           <td>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
                           <td><span className="badge badge-paid">{c.student_count} Students</span></td>
@@ -735,14 +894,30 @@ export const SuperAdminDashboard = () => {
                             <div style={{ display: 'flex', gap: '6px' }}>
                               <button
                                 className="btn btn-outline btn-sm"
-                                onClick={() => handleOpenEditClassModal(c)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedSectionView(c);
+                                  setSectionStudentSearch('');
+                                }}
+                              >
+                                View Students <ChevronRight size={14} />
+                              </button>
+                              <button
+                                className="btn btn-outline btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenEditClassModal(c);
+                                }}
                               >
                                 <Edit2 size={13} /> Edit
                               </button>
                               <button
                                 className="btn btn-outline btn-sm"
                                 style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
-                                onClick={() => handleDeleteClass(c.id, c.class_name)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteClass(c.id, c.class_name);
+                                }}
                               >
                                 <Trash2 size={13} /> Delete
                               </button>
