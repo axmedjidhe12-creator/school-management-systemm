@@ -7,13 +7,13 @@ const getTeachers = async (req, res, next) => {
     const schoolId = req.user.school_id;
 
     const [teachers] = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.created_at,
+      `SELECT u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at,
               MIN(c.id) AS form_master_class_id,
               GROUP_CONCAT(DISTINCT c.class_name ORDER BY c.class_name SEPARATOR ', ') AS form_master_class_name
        FROM users u
        LEFT JOIN classes c ON c.teacher_id = u.id AND c.deleted_at IS NULL
        WHERE u.school_id = ? AND u.role = 'teacher' AND u.deleted_at IS NULL
-       GROUP BY u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.created_at
+       GROUP BY u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at
        ORDER BY u.full_name ASC`,
       [schoolId]
     );
@@ -65,18 +65,50 @@ const getStudents = async (req, res, next) => {
   }
 };
 
+const generateUniqueTeacherCode = async (connection) => {
+  const [rows] = await connection.query(
+    `SELECT teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
+  );
+  const used = new Set(rows.map((r) => String(r.teacher_code).trim()));
+  for (let code = 1001; code <= 9999; code++) {
+    const str = String(code);
+    if (!used.has(str)) return str;
+  }
+  throw new Error('No available 4-digit teacher codes remaining.');
+};
+
 /**
  * Shared single-teacher registration helper used by both createTeacher and bulkImportTeachers.
  */
 const registerSingleTeacher = async (connection, schoolId, payload) => {
-  const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url } = payload;
+  const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = payload;
+
+  let finalTeacherCode = teacher_code ? String(teacher_code).trim() : '';
+  if (finalTeacherCode) {
+    if (!/^\d{4}$/.test(finalTeacherCode)) {
+      const err = new Error('Teacher ID code must be a 4-digit number (e.g. 1001).');
+      err.statusCode = 400;
+      throw err;
+    }
+    const [dupCode] = await connection.query(
+      `SELECT id FROM users WHERE teacher_code = ? AND deleted_at IS NULL LIMIT 1`,
+      [finalTeacherCode]
+    );
+    if (dupCode.length > 0) {
+      const err = new Error(`Teacher ID code "${finalTeacherCode}" is already in use.`);
+      err.statusCode = 400;
+      throw err;
+    }
+  } else {
+    finalTeacherCode = await generateUniqueTeacherCode(connection);
+  }
 
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
 
   const [result] = await connection.query(
-    `INSERT INTO users (school_id, full_name, email, password_hash, role, subject, assigned_classes, avatar_url)
-     VALUES (?, ?, ?, ?, 'teacher', ?, ?, ?)`,
+    `INSERT INTO users (school_id, full_name, email, password_hash, role, subject, assigned_classes, teacher_code, avatar_url)
+     VALUES (?, ?, ?, ?, 'teacher', ?, ?, ?, ?)`,
     [
       schoolId,
       full_name.trim(),
@@ -88,6 +120,7 @@ const registerSingleTeacher = async (connection, schoolId, payload) => {
           ? assigned_classes.join(', ')
           : String(assigned_classes).trim()
         : null,
+      finalTeacherCode,
       avatar_url || null
     ]
   );
@@ -101,7 +134,7 @@ const registerSingleTeacher = async (connection, schoolId, payload) => {
     );
   }
 
-  return teacherId;
+  return { teacherId, teacherCode: finalTeacherCode };
 };
 
 // POST /api/users/teachers (Super Admin)
@@ -109,31 +142,36 @@ const createTeacher = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
     const schoolId = req.user.school_id;
-    const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url } = req.body;
+    const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
 
     if (!full_name || !email || !password) {
       return res.status(400).json({ success: false, message: 'Full name, email, and password are required.' });
     }
 
     await connection.beginTransaction();
-    const teacherId = await registerSingleTeacher(connection, schoolId, {
+    const { teacherId, teacherCode } = await registerSingleTeacher(connection, schoolId, {
       full_name,
       email,
       password,
       subject,
       assigned_classes,
       form_master_class_id,
-      avatar_url
+      avatar_url,
+      teacher_code
     });
     await connection.commit();
 
     res.status(201).json({
       success: true,
-      message: 'Teacher account registered successfully.',
-      userId: teacherId
+      message: `Teacher account registered successfully (ID: ${teacherCode}).`,
+      userId: teacherId,
+      teacherCode
     });
   } catch (error) {
     await connection.rollback();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   } finally {
     connection.release();
@@ -173,12 +211,13 @@ const bulkImportTeachers = async (req, res, next) => {
 
       try {
         await connection.beginTransaction();
-        const teacherId = await registerSingleTeacher(connection, schoolId, row);
+        const { teacherId, teacherCode } = await registerSingleTeacher(connection, schoolId, row);
         await connection.commit();
 
         imported.push({
           row: rowNum,
           userId: teacherId,
+          teacherCode,
           full_name: row.full_name.trim(),
           email: row.email.trim().toLowerCase()
         });
@@ -218,23 +257,39 @@ const updateTeacher = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const teacherId = req.params.id;
-    const { full_name, email, subject, assigned_classes, form_master_class_id, avatar_url } = req.body;
+    const { full_name, email, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
 
     if (!full_name || !email) {
       return res.status(400).json({ success: false, message: 'Full name and email are required.' });
+    }
+
+    let cleanTeacherCode = null;
+    if (teacher_code !== undefined && teacher_code !== null && String(teacher_code).trim() !== '') {
+      cleanTeacherCode = String(teacher_code).trim();
+      if (!/^\d{4}$/.test(cleanTeacherCode)) {
+        return res.status(400).json({ success: false, message: 'Teacher ID code must be a 4-digit number (e.g. 1001).' });
+      }
+      const [dupCode] = await connection.query(
+        `SELECT id FROM users WHERE teacher_code = ? AND id != ? AND deleted_at IS NULL LIMIT 1`,
+        [cleanTeacherCode, teacherId]
+      );
+      if (dupCode.length > 0) {
+        return res.status(400).json({ success: false, message: `Teacher ID code "${cleanTeacherCode}" is already in use.` });
+      }
     }
 
     await connection.beginTransaction();
 
     await connection.query(
       `UPDATE users
-       SET full_name = ?, email = ?, subject = ?, assigned_classes = ?, avatar_url = COALESCE(?, avatar_url)
+       SET full_name = ?, email = ?, subject = ?, assigned_classes = ?, teacher_code = COALESCE(?, teacher_code), avatar_url = COALESCE(?, avatar_url)
        WHERE id = ? AND school_id = ? AND role = 'teacher' AND deleted_at IS NULL`,
       [
         full_name.trim(),
         email.trim().toLowerCase(),
         subject ? subject.trim() : null,
         assigned_classes ? (Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes.trim()) : null,
+        cleanTeacherCode,
         avatar_url || null,
         teacherId,
         schoolId

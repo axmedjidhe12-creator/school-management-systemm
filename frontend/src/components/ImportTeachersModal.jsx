@@ -21,6 +21,7 @@ const normalizeRow = (rawRow) => {
 
   const full_name = String(mapped.full_name || mapped.name || mapped.teacher || mapped.teacher_name || '').trim();
   const email = String(mapped.email || mapped.teacher_email || '').trim().toLowerCase();
+  const teacher_code = String(mapped.teacher_code || mapped.teacher_id || mapped.id_code || mapped.code || '').trim();
   const subject = String(mapped.subject || mapped.subjects || mapped.subjects_taught || mapped.subject_taught || '').trim();
   const assigned_classes = String(mapped.classes_taught || mapped.assigned_classes || mapped.classes || '').trim();
   const formMasterText = String(mapped.form_master || mapped.form_master_class || '').trim();
@@ -29,6 +30,7 @@ const normalizeRow = (rawRow) => {
   return {
     full_name,
     email,
+    teacher_code,
     subject,
     assigned_classes,
     formMasterText,
@@ -185,12 +187,17 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
             }
           }
 
+          if (norm.teacher_code && !/^\d{4}$/.test(norm.teacher_code)) {
+            errors.push('Teacher code must be 4 digits');
+          }
+
           if (norm.email) seenEmails.add(norm.email);
 
           return {
             rowNumber,
             full_name: norm.full_name,
             email: norm.email,
+            teacher_code: norm.teacher_code,
             subject: norm.subject,
             assigned_classes: norm.assigned_classes,
             formMasterDisplay: formMasterClass
@@ -227,6 +234,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
         rowNumber: r.rowNumber,
         full_name: r.full_name,
         email: r.email,
+        teacher_code: r.teacher_code || undefined,
         subject: r.subject,
         assigned_classes: r.assigned_classes,
         form_master_class_id: r.form_master_class_id || null,

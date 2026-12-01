@@ -131,6 +131,39 @@ const initDatabase = async () => {
       }
     }
 
+    // 7️⃣ Ensure users.teacher_code column exists and backfill unique 4-digit codes for teachers
+    const [teacherCodeCol] = await pool.query(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'teacher_code'`
+    );
+    if (teacherCodeCol.length === 0) {
+      await pool.query(`ALTER TABLE users ADD COLUMN teacher_code VARCHAR(10) DEFAULT NULL AFTER assigned_classes`);
+      console.log('✅ Added column users.teacher_code');
+    }
+
+    const [existingCodes] = await pool.query(
+      `SELECT teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
+    );
+    const usedCodes = new Set(existingCodes.map((r) => String(r.teacher_code).trim()));
+
+    const [teachersWithoutCode] = await pool.query(
+      `SELECT id FROM users WHERE role = 'teacher' AND (teacher_code IS NULL OR teacher_code = '') AND deleted_at IS NULL ORDER BY id ASC`
+    );
+    let nextCode = 1001;
+    for (const t of teachersWithoutCode) {
+      while (usedCodes.has(String(nextCode)) && nextCode <= 9999) {
+        nextCode++;
+      }
+      if (nextCode > 9999) break;
+      const codeStr = String(nextCode);
+      usedCodes.add(codeStr);
+      await pool.query(`UPDATE users SET teacher_code = ? WHERE id = ?`, [codeStr, t.id]);
+      nextCode++;
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

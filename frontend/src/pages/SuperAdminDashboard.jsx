@@ -60,6 +60,7 @@ export const SuperAdminDashboard = () => {
     subject: '',
     assigned_classes: '',
     form_master_class_id: '',
+    teacher_code: '',
     avatar_url: ''
   });
 
@@ -216,6 +217,7 @@ export const SuperAdminDashboard = () => {
       subject: '',
       assigned_classes: '',
       form_master_class_id: '',
+      teacher_code: '',
       avatar_url: ''
     });
     setShowTeacherModal(true);
@@ -230,6 +232,7 @@ export const SuperAdminDashboard = () => {
       subject: t.subject || '',
       assigned_classes: t.assigned_classes || '',
       form_master_class_id: t.form_master_class_id || '',
+      teacher_code: t.teacher_code || '',
       avatar_url: t.avatar_url || ''
     });
     setShowTeacherModal(true);
@@ -1036,6 +1039,11 @@ export const SuperAdminDashboard = () => {
                             )}
                             <div>
                               <strong style={{ whiteSpace: 'nowrap' }}>{t.full_name}</strong>
+                              {t.teacher_code && (
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                  ID: {t.teacher_code}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1753,6 +1761,21 @@ export const SuperAdminDashboard = () => {
                   />
                 </div>
               )}
+
+              {/* 4-Digit Teacher ID Code */}
+              <div className="form-group">
+                <label className="form-label">4-Digit Teacher ID Code (Optional - Auto-generated if blank)</label>
+                <input
+                  type="text"
+                  maxLength={4}
+                  pattern="\d{4}"
+                  className="form-input"
+                  placeholder="e.g. 1001 (leave blank to auto-generate)"
+                  value={teacherForm.teacher_code}
+                  onChange={(e) => setTeacherForm({ ...teacherForm, teacher_code: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                />
+                <p className="form-help">Macallinku wuxuu ku soo geli karaa 4-digit ID code-kan iyo password-kiisa.</p>
+              </div>
 
               {/* Subject Taught */}
               <div className="form-group">

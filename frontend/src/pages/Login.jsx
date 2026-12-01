@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { Eye, EyeOff, ArrowLeft, Fingerprint, X, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import SomclassLogo from '../components/SomclassLogo';
 
 export const Login = () => {
@@ -14,14 +14,14 @@ export const Login = () => {
   const [loading, setLoading] = useState(false);
   const [platformName, setPlatformName] = useState('SOMclass');
 
-  // Fingerprint modal states
-  const [bioOpen, setBioOpen] = useState(false);
-  const [bioEmail, setBioEmail] = useState('');
-  const [bioStatus, setBioStatus] = useState('idle'); // idle | scanning | verified | error
-  const [bioError, setBioError] = useState('');
-
-  const { user, login, biometricAuth } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
+
+  const trimmedIdentifier = email.trim();
+  const isStudentAdmissionInput =
+    trimmedIdentifier.length > 0 &&
+    !trimmedIdentifier.includes('@') &&
+    !/^\d{4}$/.test(trimmedIdentifier);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -75,44 +75,6 @@ export const Login = () => {
   const handleForgotPassword = () => {
     setError('');
     setInfoMsg('Fadlan la xiriir Maamulaha Dugsiga (Principal) ama Master Admin-ka si laguu cusboonaysiiyo password-ka.');
-  };
-
-  const openBiometricModal = () => {
-    setBioEmail(email.trim());
-    setBioStatus('idle');
-    setBioError('');
-    setBioOpen(true);
-  };
-
-  const handleFingerprintScan = async () => {
-    const targetEmail = bioEmail.trim();
-    if (!targetEmail) {
-      setBioError('Fadlan geli ama dooro Email-ka xisaabtaada.');
-      return;
-    }
-
-    setBioError('');
-    setBioStatus('scanning');
-
-    try {
-      // Probe platform biometric capability (WebAuthn) if available
-      if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
-        await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
-      }
-
-      // Brief scan animation before backend JWT verification
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-      const loggedUser = await biometricAuth(targetEmail);
-      setBioStatus('verified');
-
-      setTimeout(() => {
-        setBioOpen(false);
-        redirectByRole(loggedUser);
-      }, 450);
-    } catch (err) {
-      setBioStatus('error');
-      setBioError(err.message || 'Far-taabashadu way fashilantay. Hubi email-kaaga.');
-    }
   };
 
   return (
@@ -187,7 +149,7 @@ export const Login = () => {
               <input
                 type="text"
                 className="login-soft-input"
-                placeholder="Email or Admission No (e.g. STU-0001)"
+                placeholder="Email, 4-Digit Teacher ID, or Student Admission No"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -199,10 +161,10 @@ export const Login = () => {
                 type={showPassword ? 'text' : 'password'}
                 className="login-soft-input"
                 style={{ paddingRight: '44px' }}
-                placeholder="Password"
+                placeholder={isStudentAdmissionInput ? 'Password (Not required for Student ID)' : 'Password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required
+                required={!isStudentAdmissionInput}
               />
               <button
                 type="button"
@@ -232,19 +194,6 @@ export const Login = () => {
               {loading ? 'Authenticating...' : 'Login'}
             </button>
           </form>
-
-          <div className="login-divider">
-            <span>or Login with</span>
-          </div>
-
-          <button
-            type="button"
-            className="login-fingerprint-btn"
-            onClick={openBiometricModal}
-          >
-            <Fingerprint size={20} />
-            <span>Sign In with Fingerprint (Far Taabasho)</span>
-          </button>
 
           <div style={{
             marginTop: '16px',
@@ -279,74 +228,6 @@ export const Login = () => {
           </div>
         </div>
       </div>
-
-      {/* Fingerprint Scanner Modal */}
-      {bioOpen && (
-        <div className="bio-modal-backdrop" onClick={() => setBioOpen(false)}>
-          <div className="bio-modal-card" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="bio-modal-close"
-              onClick={() => setBioOpen(false)}
-              aria-label="Close fingerprint modal"
-            >
-              <X size={18} />
-            </button>
-
-            <h3 className="bio-modal-title">Biometric Fingerprint Login</h3>
-            <p className="bio-modal-sub">
-              Dooro xisaabtaada ka dibna taabo calaamadda farta si aad u gasho.
-            </p>
-
-            <div className={`bio-scanner-pad ${bioStatus}`}>
-              {bioStatus === 'verified' ? (
-                <CheckCircle2 size={54} color="#16a34a" />
-              ) : (
-                <Fingerprint size={54} color={bioStatus === 'scanning' ? '#4f63f6' : '#64748b'} />
-              )}
-              {bioStatus === 'scanning' && <div className="bio-laser-beam" />}
-            </div>
-
-            <div className="login-soft-input-wrap" style={{ marginTop: '16px', marginBottom: '10px' }}>
-              <input
-                type="text"
-                className="login-soft-input"
-                placeholder="Email ama Admission No (e.g. STU-0001)"
-                value={bioEmail}
-                onChange={(e) => setBioEmail(e.target.value)}
-              />
-            </div>
-
-            {bioError && (
-              <div style={{
-                background: '#fef2f2',
-                color: '#dc2626',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                fontSize: '0.82rem',
-                marginTop: '10px',
-                border: '1px solid #fecaca'
-              }}>
-                {bioError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="login-submit-btn"
-              style={{ marginTop: '14px' }}
-              onClick={handleFingerprintScan}
-              disabled={bioStatus === 'scanning' || bioStatus === 'verified'}
-            >
-              {bioStatus === 'scanning'
-                ? 'Scanning Fingerprint...'
-                : bioStatus === 'verified'
-                  ? 'Verified! Redirecting...'
-                  : 'Scan & Login (Far Taabasho)'}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

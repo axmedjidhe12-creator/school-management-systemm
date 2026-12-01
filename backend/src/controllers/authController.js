@@ -4,7 +4,7 @@ const pool = require('../config/db');
 
 const USER_SELECT_QUERY = `
   SELECT u.id, u.school_id, u.full_name, u.email, u.password_hash, u.role,
-         u.avatar_url, u.subject, u.assigned_classes,
+         u.avatar_url, u.subject, u.assigned_classes, u.teacher_code,
          s.school_name, s.phone AS school_phone, s.logo_url AS school_logo,
          s.theme_color AS school_theme_color, s.motto AS school_motto,
          st.id AS student_id, st.class_id, st.admission_no,
@@ -43,6 +43,7 @@ const buildAuthResponse = (user, message) => {
       avatar_url: user.avatar_url || null,
       subject: user.subject || null,
       assigned_classes: user.assigned_classes || null,
+      teacher_code: user.teacher_code || null,
       student_id: user.student_id || null,
       class_id: user.class_id || null,
       class_name: user.class_name || null,
@@ -55,24 +56,40 @@ const buildAuthResponse = (user, message) => {
 const login = async (req, res, next) => {
   try {
     const rawIdentifier = req.body.identifier ?? req.body.email;
-    const { password } = req.body;
+    const password = req.body.password ? String(req.body.password) : '';
 
-    if (!rawIdentifier || !password) {
-      return res.status(400).json({ success: false, message: 'Email / Admission No and password are required.' });
+    if (!rawIdentifier || !String(rawIdentifier).trim()) {
+      return res.status(400).json({ success: false, message: 'Email, Admission No, or Teacher ID is required.' });
     }
 
     const identifier = String(rawIdentifier).trim();
 
     const [users] = await pool.query(
       `${USER_SELECT_QUERY}
-       WHERE (LOWER(u.email) = LOWER(?) OR (u.role = 'student' AND LOWER(st.admission_no) = LOWER(?)))
+       WHERE (
+         LOWER(u.email) = LOWER(?)
+         OR (u.role = 'student' AND LOWER(st.admission_no) = LOWER(?))
+         OR (u.role = 'teacher' AND u.teacher_code = ?)
+       )
          AND u.deleted_at IS NULL
          AND s.deleted_at IS NULL`,
-      [identifier, identifier]
+      [identifier, identifier, identifier]
     );
 
     if (users.length === 0) {
-      return res.status(401).json({ success: false, message: 'Invalid email, Admission No, or password.' });
+      return res.status(401).json({ success: false, message: 'Invalid credentials. Please check your Email / ID and password.' });
+    }
+
+    // Student passwordless login via Admission No
+    const studentByAdmission = users.find(
+      (u) => u.role === 'student' && u.admission_no && u.admission_no.toLowerCase() === identifier.toLowerCase()
+    );
+    if (studentByAdmission && !password.trim()) {
+      return res.json(buildAuthResponse(studentByAdmission, 'Student login successful'));
+    }
+
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Password is required for this account.' });
     }
 
     let matchedUser = null;
@@ -85,7 +102,7 @@ const login = async (req, res, next) => {
     }
 
     if (!matchedUser) {
-      return res.status(401).json({ success: false, message: 'Invalid email, Admission No, or password.' });
+      return res.status(401).json({ success: false, message: 'Invalid email, ID, or password.' });
     }
 
     res.json(buildAuthResponse(matchedUser, 'Login successful'));
