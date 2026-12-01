@@ -6,6 +6,7 @@ const {
   createTeacher,
   updateTeacher,
   createStudent,
+  bulkImportStudents,
   updateStudent,
   deleteUser,
   getTrashRecords,
@@ -23,6 +24,7 @@ router.get('/students', getStudents);
 router.post('/teachers', requireRole('super_admin'), createTeacher);
 router.put('/teachers/:id', requireRole('super_admin'), updateTeacher);
 router.post('/students', requireRole('super_admin'), createStudent);
+router.post('/students/bulk', requireRole('super_admin'), bulkImportStudents);
 router.put('/students/:id', requireRole('super_admin'), updateStudent);
 router.delete('/:id', requireRole('super_admin'), deleteUser);
 

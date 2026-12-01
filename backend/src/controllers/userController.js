@@ -260,6 +260,47 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
   throw fullErr;
 };
 
+/**
+ * Shared single-student enrollment helper used by both createStudent and bulkImportStudents.
+ * Enforces the 40-student cap per section and initializes the tuition fee record.
+ */
+const enrollSingleStudent = async (connection, schoolId, payload) => {
+  const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url } = payload;
+
+  const resolved = await resolveAvailableSection(connection, schoolId, class_id);
+
+  const salt = await bcrypt.genSalt(10);
+  const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
+
+  const [userResult] = await connection.query(
+    `INSERT INTO users (school_id, full_name, email, password_hash, role, avatar_url)
+     VALUES (?, ?, ?, ?, 'student', ?)`,
+    [schoolId, full_name.trim(), email.trim().toLowerCase(), passwordHash, avatar_url || null]
+  );
+  const userId = userResult.insertId;
+
+  const [studentResult] = await connection.query(
+    `INSERT INTO students (school_id, user_id, class_id, admission_no)
+     VALUES (?, ?, ?, ?)`,
+    [schoolId, userId, resolved.classId, admission_no.trim()]
+  );
+  const studentId = studentResult.insertId;
+
+  const parsedTuition = tuition_amount !== undefined && tuition_amount !== '' && !Number.isNaN(Number(tuition_amount))
+    ? Number(tuition_amount)
+    : 1500.00;
+  const dueDate = new Date();
+  dueDate.setMonth(dueDate.getMonth() + 3);
+
+  await connection.query(
+    `INSERT INTO fees (school_id, student_id, amount_due, amount_paid, status, due_date)
+     VALUES (?, ?, ?, 0.00, 'unpaid', ?)`,
+    [schoolId, studentId, parsedTuition, dueDate.toISOString().split('T')[0]]
+  );
+
+  return { studentId, userId, resolved };
+};
+
 // POST /api/users/students (Super Admin)
 const createStudent = async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -275,39 +316,15 @@ const createStudent = async (req, res, next) => {
     }
 
     await connection.beginTransaction();
-
-    const resolved = await resolveAvailableSection(connection, schoolId, class_id);
-
-    // 1. Create User
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-
-    const [userResult] = await connection.query(
-      `INSERT INTO users (school_id, full_name, email, password_hash, role, avatar_url)
-       VALUES (?, ?, ?, ?, 'student', ?)`,
-      [schoolId, full_name.trim(), email.trim().toLowerCase(), passwordHash, avatar_url || null]
-    );
-    const userId = userResult.insertId;
-
-    // 2. Create Student Profile
-    const [studentResult] = await connection.query(
-      `INSERT INTO students (school_id, user_id, class_id, admission_no)
-       VALUES (?, ?, ?, ?)`,
-      [schoolId, userId, resolved.classId, admission_no.trim()]
-    );
-    const studentId = studentResult.insertId;
-
-    // 3. Initialize Tuition Fee Record
-    const initialDue = tuition_amount !== undefined ? Number(tuition_amount) : 1500.00;
-    const dueDate = new Date();
-    dueDate.setMonth(dueDate.getMonth() + 3);
-
-    await connection.query(
-      `INSERT INTO fees (school_id, student_id, amount_due, amount_paid, status, due_date)
-       VALUES (?, ?, ?, 0.00, 'unpaid', ?)`,
-      [schoolId, studentId, initialDue, dueDate.toISOString().split('T')[0]]
-    );
-
+    const { studentId, userId, resolved } = await enrollSingleStudent(connection, schoolId, {
+      full_name,
+      email,
+      password,
+      class_id,
+      admission_no,
+      tuition_amount,
+      avatar_url
+    });
     await connection.commit();
 
     res.status(201).json({
@@ -326,6 +343,91 @@ const createStudent = async (req, res, next) => {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
     }
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
+// POST /api/users/students/bulk (Super Admin - Bulk CSV/Excel Import)
+const bulkImportStudents = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const schoolId = req.user.school_id;
+    const { students } = req.body;
+
+    if (!Array.isArray(students) || students.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No student rows provided for import.'
+      });
+    }
+
+    const imported = [];
+    const failed = [];
+
+    for (let i = 0; i < students.length; i++) {
+      const row = students[i] || {};
+      const rowNum = row.rowNumber || i + 1;
+
+      if (!row.full_name || !row.email || !row.class_id || !row.admission_no) {
+        failed.push({
+          row: rowNum,
+          full_name: row.full_name || '',
+          email: row.email || '',
+          admission_no: row.admission_no || '',
+          error: 'Missing required fields (full_name, email, class_id, or admission_no).'
+        });
+        continue;
+      }
+
+      try {
+        await connection.beginTransaction();
+        const { studentId, userId, resolved } = await enrollSingleStudent(connection, schoolId, row);
+        await connection.commit();
+
+        imported.push({
+          row: rowNum,
+          studentId,
+          userId,
+          full_name: row.full_name.trim(),
+          email: row.email.trim().toLowerCase(),
+          admission_no: row.admission_no.trim(),
+          assignedClassId: resolved.classId,
+          assignedClassName: resolved.className,
+          rolledOver: resolved.rolledOver,
+          fromClassName: resolved.fromClassName
+        });
+      } catch (err) {
+        await connection.rollback();
+        let reason = err.message || 'Failed to enroll student.';
+        if (err.code === 'ER_DUP_ENTRY') {
+          reason = reason.includes('email')
+            ? `Email "${row.email}" already exists.`
+            : `Admission No "${row.admission_no}" or Email already exists.`;
+        }
+        failed.push({
+          row: rowNum,
+          full_name: row.full_name || '',
+          email: row.email || '',
+          admission_no: row.admission_no || '',
+          error: reason
+        });
+      }
+    }
+
+    const rolledOverCount = imported.filter((item) => item.rolledOver).length;
+
+    res.status(imported.length > 0 ? 201 : 400).json({
+      success: imported.length > 0,
+      message: `${imported.length} students imported successfully.${failed.length > 0 ? ` ${failed.length} skipped.` : ''}`,
+      importedCount: imported.length,
+      failedCount: failed.length,
+      rolledOverCount,
+      imported,
+      failed
+    });
+  } catch (error) {
     next(error);
   } finally {
     connection.release();
@@ -527,6 +629,7 @@ module.exports = {
   createTeacher,
   updateTeacher,
   createStudent,
+  bulkImportStudents,
   updateStudent,
   deleteUser,
   getTrashRecords,

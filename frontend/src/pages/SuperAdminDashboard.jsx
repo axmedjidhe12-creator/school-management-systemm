@@ -3,6 +3,7 @@ import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printEmailLogsReport } from '../utils/printEmailLogs';
 import { printTableReport } from '../utils/printTableReport';
+import ImportStudentsModal from '../components/ImportStudentsModal';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
@@ -59,6 +60,7 @@ export const SuperAdminDashboard = () => {
 
   // Student Modal (Create / Edit)
   const [showStudentModal, setShowStudentModal] = useState(false);
+  const [showImportStudentsModal, setShowImportStudentsModal] = useState(false);
   const [editingStudentId, setEditingStudentId] = useState(null);
   const [studentForm, setStudentForm] = useState({
     full_name: '',
@@ -606,6 +608,9 @@ export const SuperAdminDashboard = () => {
                   </button>
                   <button className="btn btn-outline btn-sm" onClick={handleSeedStandardGrades}>
                     <Plus size={15} /> Ensure 12 Grades (A/B/C)
+                  </button>
+                  <button className="btn btn-outline btn-sm" onClick={() => setShowImportStudentsModal(true)}>
+                    <Plus size={15} /> Import Students
                   </button>
                   <button className="btn btn-primary btn-sm" onClick={handleOpenCreateClassModal}>
                     <Plus size={16} /> New Class
@@ -1867,6 +1872,18 @@ export const SuperAdminDashboard = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL: BULK IMPORT STUDENTS (CSV / EXCEL) */}
+      <ImportStudentsModal
+        isOpen={showImportStudentsModal}
+        onClose={() => setShowImportStudentsModal(false)}
+        classes={classes}
+        existingStudents={students}
+        onImportSuccess={async (res) => {
+          if (res?.message) showNotification(res.message);
+          await loadData();
+        }}
+      />
     </div>
   );
 };
