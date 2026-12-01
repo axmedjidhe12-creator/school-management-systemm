@@ -4,6 +4,7 @@ import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X } from '
 import { apiRequest } from '../services/api';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CHUNK_SIZE = 40;
 
 const normalizeHeader = (key = '') =>
   String(key)
@@ -53,18 +54,15 @@ const matchClass = (classes, { grade, section, classText }) => {
   }
 
   for (const cand of candidates) {
-    // 1. Exact match
     const exact = classes.find((c) => c.class_name.trim().toLowerCase() === cand);
     if (exact) return exact;
 
-    // 2. Prefix match (e.g. "grade 10-a" matches "Grade 10-A (Science & Math)")
     const prefix = classes.find((c) => {
       const name = c.class_name.trim().toLowerCase();
       return name.startsWith(`${cand} `) || name.startsWith(`${cand}(`) || name === cand;
     });
     if (prefix) return prefix;
 
-    // 3. Normalized alphanumeric match (e.g. "10-a" -> "grade 10-a")
     const strippedCand = cand.replace(/^grade\s+/i, '');
     const numericMatch = classes.find((c) => {
       const strippedName = c.class_name.trim().toLowerCase().replace(/^grade\s+/i, '');
@@ -84,6 +82,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   const [fileName, setFileName] = useState('');
   const [parsedRows, setParsedRows] = useState([]);
   const [importing, setImporting] = useState(false);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [importResult, setImportResult] = useState(null);
   const [parseError, setParseError] = useState('');
 
@@ -94,6 +93,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     setParsedRows([]);
     setImportResult(null);
     setParseError('');
+    setProgress({ current: 0, total: 0 });
   };
 
   const handleClose = () => {
@@ -151,6 +151,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
     setParseError('');
     setImportResult(null);
+    setProgress({ current: 0, total: 0 });
     setFileName(file.name);
 
     const reader = new FileReader();
@@ -175,25 +176,44 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         const seenAdmissions = new Set();
 
         const validated = rawRows.map((raw, idx) => {
-          const rowNumber = idx + 2; // 1-based header + data row
+          const rowNumber = idx + 2;
           const norm = normalizeRow(raw);
           const errors = [];
+
+          // Check if student already exists in DB -> skip cleanly so import can resume
+          const alreadyInDb =
+            (norm.email && existingEmails.has(norm.email)) ||
+            (norm.admission_no && existingAdmissions.has(norm.admission_no.toLowerCase()));
+
+          if (alreadyInDb) {
+            const matchedClass = matchClass(classes, norm);
+            return {
+              rowNumber,
+              full_name: norm.full_name,
+              email: norm.email,
+              admission_no: norm.admission_no,
+              classDisplay: matchedClass
+                ? matchedClass.class_name
+                : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
+              class_id: matchedClass ? matchedClass.id : null,
+              tuition_amount: Number(norm.tuitionRaw) || 1500,
+              password: norm.password,
+              errors: [],
+              status: 'skipped'
+            };
+          }
 
           if (!norm.full_name) errors.push('Missing full_name');
           if (!norm.email) {
             errors.push('Missing email');
           } else if (!EMAIL_REGEX.test(norm.email)) {
             errors.push('Invalid email');
-          } else if (existingEmails.has(norm.email)) {
-            errors.push('Email already registered');
           } else if (seenEmails.has(norm.email)) {
             errors.push('Duplicate email in file');
           }
 
           if (!norm.admission_no) {
             errors.push('Missing admission_no');
-          } else if (existingAdmissions.has(norm.admission_no.toLowerCase())) {
-            errors.push('Admission No already exists');
           } else if (seenAdmissions.has(norm.admission_no.toLowerCase())) {
             errors.push('Duplicate Admission No in file');
           }
@@ -232,7 +252,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             tuition_amount,
             password: norm.password,
             errors,
-            isValid: errors.length === 0
+            status: errors.length === 0 ? 'new' : 'error'
           };
         });
 
@@ -246,43 +266,83 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     e.target.value = '';
   };
 
-  const validRows = parsedRows.filter((r) => r.isValid);
-  const invalidRows = parsedRows.filter((r) => !r.isValid);
+  const newRows = parsedRows.filter((r) => r.status === 'new');
+  const skippedRows = parsedRows.filter((r) => r.status === 'skipped');
+  const errorRows = parsedRows.filter((r) => r.status === 'error');
 
-  const handleImportValid = async () => {
-    if (validRows.length === 0) return;
+  const handleImportNew = async () => {
+    if (newRows.length === 0) return;
     setImporting(true);
     setParseError('');
+    setProgress({ current: 0, total: newRows.length });
+
+    let totalImported = 0;
+    let totalSkipped = skippedRows.length;
+    let totalRolledOver = 0;
+    const allFailed = [];
+
     try {
-      const payload = validRows.map((r) => ({
-        rowNumber: r.rowNumber,
-        full_name: r.full_name,
-        email: r.email,
-        admission_no: r.admission_no,
-        class_id: r.class_id,
-        tuition_amount: r.tuition_amount,
-        password: r.password
-      }));
+      for (let start = 0; start < newRows.length; start += CHUNK_SIZE) {
+        const slice = newRows.slice(start, start + CHUNK_SIZE);
+        const payload = slice.map((r) => ({
+          rowNumber: r.rowNumber,
+          full_name: r.full_name,
+          email: r.email,
+          admission_no: r.admission_no,
+          class_id: r.class_id,
+          tuition_amount: r.tuition_amount,
+          password: r.password
+        }));
 
-      const res = await apiRequest('/users/students/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ students: payload })
-      });
+        const res = await apiRequest('/users/students/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ students: payload })
+        });
 
-      setImportResult(res);
+        totalImported += Number(res.importedCount || 0);
+        totalSkipped += Number(res.skippedCount || 0);
+        totalRolledOver += Number(res.rolledOverCount || 0);
+        if (Array.isArray(res.failed) && res.failed.length > 0) {
+          allFailed.push(...res.failed);
+        }
+
+        setProgress({
+          current: Math.min(start + slice.length, newRows.length),
+          total: newRows.length
+        });
+      }
+
+      const summaryRes = {
+        success: true,
+        message: `${totalImported} new student(s) imported.${totalSkipped > 0 ? ` ${totalSkipped} already imported (skipped).` : ''}${allFailed.length > 0 ? ` ${allFailed.length} error(s).` : ''}`,
+        importedCount: totalImported,
+        skippedCount: totalSkipped,
+        rolledOverCount: totalRolledOver,
+        failedCount: allFailed.length,
+        failed: allFailed
+      };
+
+      setImportResult(summaryRes);
       if (onImportSuccess) {
-        await onImportSuccess(res);
+        await onImportSuccess(summaryRes);
       }
     } catch (err) {
-      setParseError(err.message || 'Bulk import failed.');
+      setParseError(
+        `${err.message || 'Bulk import interrupted.'} (${totalImported} of ${newRows.length} saved so far — re-upload the same file to resume.)`
+      );
+      if (totalImported > 0 && onImportSuccess) {
+        await onImportSuccess({ message: `${totalImported} student(s) saved before interruption.` });
+      }
     } finally {
       setImporting(false);
     }
   };
 
+  const progressPct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+
   return (
     <div className="modal-overlay">
-      <div className="modal-box" style={{ maxWidth: '820px', width: '95%' }}>
+      <div className="modal-box" style={{ maxWidth: '860px', width: '95%' }}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FileSpreadsheet size={20} color="var(--primary)" />
@@ -355,6 +415,34 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           />
         </div>
 
+        {/* Live Chunked Progress Indicator */}
+        {importing && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '8px',
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              marginBottom: '14px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', fontWeight: 600, color: '#1e40af', marginBottom: '6px' }}>
+              <span>Importing {progress.current} of {progress.total}...</span>
+              <span>{progressPct}%</span>
+            </div>
+            <div style={{ width: '100%', height: '8px', background: '#dbeafe', borderRadius: '999px', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${progressPct}%`,
+                  height: '100%',
+                  background: 'var(--primary)',
+                  transition: 'width 0.25s ease'
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         {parseError && (
           <div
             style={{
@@ -387,12 +475,26 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
               marginBottom: '14px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}>
               <CheckCircle size={17} />
               <span>{importResult.message}</span>
             </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.82rem' }}>
+              <span className="badge" style={{ background: '#f1f5f9', color: 'var(--text-main)' }}>
+                Total: {parsedRows.length}
+              </span>
+              <span className="badge badge-paid">
+                Imported: {importResult.importedCount}
+              </span>
+              <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
+                Already Imported (Skipped): {importResult.skippedCount}
+              </span>
+              <span className="badge badge-unpaid">
+                Errors: {importResult.failedCount + errorRows.length}
+              </span>
+            </div>
             {importResult.rolledOverCount > 0 && (
-              <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>
+              <div style={{ fontSize: '0.82rem', marginTop: '6px' }}>
                 {importResult.rolledOverCount} student(s) were automatically placed into the next available section (40/section limit).
               </div>
             )}
@@ -410,18 +512,19 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         {parsedRows.length > 0 && !importResult && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '0.86rem' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.86rem' }}>
                 <span className="badge" style={{ background: '#f1f5f9', color: 'var(--text-main)' }}>
                   Total: {parsedRows.length}
                 </span>
                 <span className="badge badge-paid">
-                  Valid: {validRows.length}
+                  New (To Import): {newRows.length}
                 </span>
-                {invalidRows.length > 0 && (
-                  <span className="badge badge-unpaid">
-                    Errors (will be skipped): {invalidRows.length}
-                  </span>
-                )}
+                <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
+                  Already Imported (Skipped): {skippedRows.length}
+                </span>
+                <span className="badge badge-unpaid">
+                  Errors: {errorRows.length}
+                </span>
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={resetState} disabled={importing}>
                 Clear
@@ -442,8 +545,18 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                   </tr>
                 </thead>
                 <tbody>
-                  {parsedRows.map((row) => (
-                    <tr key={row.rowNumber} style={{ background: row.isValid ? 'transparent' : '#fef2f2' }}>
+                  {parsedRows.slice(0, 200).map((row) => (
+                    <tr
+                      key={row.rowNumber}
+                      style={{
+                        background:
+                          row.status === 'error'
+                            ? '#fef2f2'
+                            : row.status === 'skipped'
+                              ? '#f8fafc'
+                              : 'transparent'
+                      }}
+                    >
                       <td>{row.rowNumber}</td>
                       <td><strong>{row.full_name || '—'}</strong></td>
                       <td style={{ fontSize: '0.82rem' }}>{row.email || '—'}</td>
@@ -451,9 +564,13 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                       <td>{row.classDisplay}</td>
                       <td>{row.tuition_amount} Birr</td>
                       <td>
-                        {row.isValid ? (
-                          <span className="badge badge-paid">Valid</span>
-                        ) : (
+                        {row.status === 'new' && <span className="badge badge-paid">New</span>}
+                        {row.status === 'skipped' && (
+                          <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
+                            Already Exists / Skipped
+                          </span>
+                        )}
+                        {row.status === 'error' && (
                           <span style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: 600 }}>
                             {row.errors.join(', ')}
                           </span>
@@ -463,6 +580,11 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                   ))}
                 </tbody>
               </table>
+              {parsedRows.length > 200 && (
+                <div style={{ padding: '8px 12px', fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center', background: '#f8fafc' }}>
+                  Showing first 200 rows in preview ({parsedRows.length} total rows will be processed).
+                </div>
+              )}
             </div>
           </>
         )}
@@ -475,12 +597,12 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             <button
               type="button"
               className="btn btn-primary"
-              onClick={handleImportValid}
-              disabled={importing || validRows.length === 0}
+              onClick={handleImportNew}
+              disabled={importing || newRows.length === 0}
             >
               {importing
-                ? 'Importing...'
-                : `Import ${validRows.length} Valid Student${validRows.length === 1 ? '' : 's'}`}
+                ? `Importing ${progress.current} of ${progress.total}...`
+                : `Import ${newRows.length} New Student${newRows.length === 1 ? '' : 's'}`}
             </button>
           )}
         </div>

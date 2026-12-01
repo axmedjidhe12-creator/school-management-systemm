@@ -456,6 +456,7 @@ const bulkImportStudents = async (req, res, next) => {
     }
 
     const imported = [];
+    const skipped = [];
     const failed = [];
 
     for (let i = 0; i < students.length; i++) {
@@ -473,7 +474,31 @@ const bulkImportStudents = async (req, res, next) => {
         continue;
       }
 
+      const cleanEmail = String(row.email).trim().toLowerCase();
+      const cleanAdmission = String(row.admission_no).trim();
+
       try {
+        // Check if student already exists in DB by email or admission_no -> skip cleanly to support resume
+        const [existingEmailRows] = await connection.query(
+          `SELECT id FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL LIMIT 1`,
+          [cleanEmail]
+        );
+        const [existingAdmRows] = await connection.query(
+          `SELECT id FROM students WHERE school_id = ? AND LOWER(admission_no) = LOWER(?) AND deleted_at IS NULL LIMIT 1`,
+          [schoolId, cleanAdmission]
+        );
+
+        if (existingEmailRows.length > 0 || existingAdmRows.length > 0) {
+          skipped.push({
+            row: rowNum,
+            full_name: String(row.full_name).trim(),
+            email: cleanEmail,
+            admission_no: cleanAdmission,
+            reason: 'Already Exists / Skipped'
+          });
+          continue;
+        }
+
         await connection.beginTransaction();
         const { studentId, userId, resolved } = await enrollSingleStudent(connection, schoolId, row);
         await connection.commit();
@@ -482,9 +507,9 @@ const bulkImportStudents = async (req, res, next) => {
           row: rowNum,
           studentId,
           userId,
-          full_name: row.full_name.trim(),
-          email: row.email.trim().toLowerCase(),
-          admission_no: row.admission_no.trim(),
+          full_name: String(row.full_name).trim(),
+          email: cleanEmail,
+          admission_no: cleanAdmission,
           assignedClassId: resolved.classId,
           assignedClassName: resolved.className,
           rolledOver: resolved.rolledOver,
@@ -492,31 +517,37 @@ const bulkImportStudents = async (req, res, next) => {
         });
       } catch (err) {
         await connection.rollback();
-        let reason = err.message || 'Failed to enroll student.';
         if (err.code === 'ER_DUP_ENTRY') {
-          reason = reason.includes('email')
-            ? `Email "${row.email}" already exists.`
-            : `Admission No "${row.admission_no}" or Email already exists.`;
+          skipped.push({
+            row: rowNum,
+            full_name: String(row.full_name).trim(),
+            email: cleanEmail,
+            admission_no: cleanAdmission,
+            reason: 'Already Exists / Skipped'
+          });
+          continue;
         }
         failed.push({
           row: rowNum,
           full_name: row.full_name || '',
-          email: row.email || '',
-          admission_no: row.admission_no || '',
-          error: reason
+          email: cleanEmail,
+          admission_no: cleanAdmission,
+          error: err.message || 'Failed to enroll student.'
         });
       }
     }
 
     const rolledOverCount = imported.filter((item) => item.rolledOver).length;
 
-    res.status(imported.length > 0 ? 201 : 400).json({
-      success: imported.length > 0,
-      message: `${imported.length} students imported successfully.${failed.length > 0 ? ` ${failed.length} skipped.` : ''}`,
+    res.status(imported.length > 0 || skipped.length > 0 ? 201 : 400).json({
+      success: imported.length > 0 || skipped.length > 0,
+      message: `${imported.length} new student(s) imported.${skipped.length > 0 ? ` ${skipped.length} already existed (skipped).` : ''}${failed.length > 0 ? ` ${failed.length} error(s).` : ''}`,
       importedCount: imported.length,
+      skippedCount: skipped.length,
       failedCount: failed.length,
       rolledOverCount,
       imported,
+      skipped,
       failed
     });
   } catch (error) {
