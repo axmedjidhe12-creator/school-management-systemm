@@ -64,6 +64,13 @@ export const Login = () => {
     }
   };
 
+  const setDemo = (identifier, demoPassword = 'Password123!') => {
+    setError('');
+    setInfoMsg('');
+    setEmail(identifier);
+    setPassword(demoPassword);
+  };
+
   const handleForgotPassword = () => {
     setError('');
     setInfoMsg('Fadlan la xiriir Maamulaha Dugsiga (Principal) ama Master Admin-ka si laguu cusboonaysiiyo password-ka.');
@@ -186,6 +193,38 @@ export const Login = () => {
               {loading ? 'Authenticating...' : 'Login'}
             </button>
           </form>
+
+          <div style={{
+            marginTop: '16px',
+            padding: '12px 14px',
+            background: '#f8fafc',
+            border: '1px dashed #cbd5e1',
+            borderRadius: '12px',
+            fontSize: '0.78rem',
+            color: '#475569'
+          }}>
+            <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+              Users &amp; Temporary Password (<code style={{ color: '#2563eb' }}>Password123!</code>):
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('axmedjidhe12@gmail.com', 'Password123!')}>
+                <span><strong>Master Admin:</strong> axmedjidhe12@gmail.com</span>
+                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('admin@greenwood.edu', 'Password123!')}>
+                <span><strong>Principal:</strong> admin@greenwood.edu</span>
+                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('1001', 'Password123!')}>
+                <span><strong>Teacher:</strong> 1001 / sarah.jenkins@greenwood.edu</span>
+                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('GW-2026-001', '')}>
+                <span><strong>Student:</strong> GW-2026-001 <em style={{ color: '#16a34a' }}>(No Password Required)</em></span>
+                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
