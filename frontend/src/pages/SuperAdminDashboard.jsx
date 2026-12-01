@@ -5,6 +5,7 @@ import { printEmailLogsReport } from '../utils/printEmailLogs';
 import { printTableReport } from '../utils/printTableReport';
 import ImportStudentsModal from '../components/ImportStudentsModal';
 import ImportTeachersModal from '../components/ImportTeachersModal';
+import ClassesTaughtCell from '../components/ClassesTaughtCell';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
@@ -1035,24 +1036,32 @@ export const SuperAdminDashboard = () => {
                             </div>
                           </div>
                         </td>
-                        <td style={{ fontSize: '0.86rem' }}>{t.email}</td>
-                        <td>
+                        <td
+                          title={t.email}
+                          style={{ fontSize: '0.86rem', maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        >
+                          {t.email}
+                        </td>
+                        <td
+                          title={t.subject || ''}
+                          style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        >
                           {t.subject ? (
                             <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{t.subject}</span>
                           ) : (
                             <em style={{ color: 'var(--text-muted)' }}>Not assigned</em>
                           )}
                         </td>
-                        <td style={{ fontSize: '0.86rem' }}>
-                          {t.assigned_classes ? (
-                            <span>{t.assigned_classes}</span>
-                          ) : (
-                            <em style={{ color: 'var(--text-muted)' }}>All classes</em>
-                          )}
+                        <td style={{ fontSize: '0.86rem', whiteSpace: 'nowrap' }}>
+                          <ClassesTaughtCell classesStr={t.assigned_classes} />
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {t.form_master_class_name ? (
-                            <span className="badge badge-formmaster" style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>
+                            <span
+                              title={t.form_master_class_name}
+                              className="badge badge-formmaster"
+                              style={{ whiteSpace: 'nowrap', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block', verticalAlign: 'middle' }}
+                            >
                               {t.form_master_class_name}
                             </span>
                           ) : (

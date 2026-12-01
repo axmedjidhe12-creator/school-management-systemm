@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import * as XLSX from '../utils/xlsx.mjs';
 import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
+import ClassesTaughtCell from './ClassesTaughtCell';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -398,13 +399,23 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
                 <tbody>
                   {parsedRows.map((row) => (
                     <tr key={row.rowNumber} style={{ background: row.isValid ? 'transparent' : '#fef2f2' }}>
-                      <td>{row.rowNumber}</td>
-                      <td><strong>{row.full_name || '—'}</strong></td>
-                      <td style={{ fontSize: '0.82rem' }}>{row.email || '—'}</td>
-                      <td>{row.subject || '—'}</td>
-                      <td style={{ fontSize: '0.82rem' }}>{row.assigned_classes || 'All classes'}</td>
-                      <td>{row.formMasterDisplay}</td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{row.rowNumber}</td>
+                      <td style={{ whiteSpace: 'nowrap', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.full_name || ''}>
+                        <strong>{row.full_name || '—'}</strong>
+                      </td>
+                      <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.email || ''}>
+                        {row.email || '—'}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.subject || ''}>
+                        {row.subject || '—'}
+                      </td>
+                      <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                        <ClassesTaughtCell classesStr={row.assigned_classes} />
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.formMasterDisplay}>
+                        {row.formMasterDisplay}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         {row.isValid ? (
                           <span className="badge badge-paid">Valid</span>
                         ) : (
