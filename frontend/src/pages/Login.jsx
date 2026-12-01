@@ -64,13 +64,6 @@ export const Login = () => {
     }
   };
 
-  const setDemo = (demoEmail) => {
-    setError('');
-    setInfoMsg('');
-    setEmail(demoEmail);
-    setPassword('Password123!');
-  };
-
   const handleForgotPassword = () => {
     setError('');
     setInfoMsg('Fadlan la xiriir Maamulaha Dugsiga (Principal) ama Master Admin-ka si laguu cusboonaysiiyo password-ka.');
@@ -193,38 +186,6 @@ export const Login = () => {
               {loading ? 'Authenticating...' : 'Login'}
             </button>
           </form>
-
-          <div style={{
-            marginTop: '16px',
-            padding: '12px 14px',
-            background: '#f8fafc',
-            border: '1px dashed #cbd5e1',
-            borderRadius: '12px',
-            fontSize: '0.78rem',
-            color: '#475569'
-          }}>
-            <div style={{ fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-              Users &amp; Temporary Password (<code style={{ color: '#2563eb' }}>Password123!</code>):
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('axmedjidhe12@gmail.com')}>
-                <span><strong>Master Admin:</strong> axmedjidhe12@gmail.com</span>
-                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('admin@greenwood.edu')}>
-                <span><strong>Principal:</strong> admin@greenwood.edu</span>
-                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('sarah.jenkins@greenwood.edu')}>
-                <span><strong>Teacher:</strong> sarah.jenkins@greenwood.edu</span>
-                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setDemo('john.doe@student.greenwood.edu')}>
-                <span><strong>Student:</strong> john.doe@student.greenwood.edu</span>
-                <span style={{ color: '#2563eb', fontWeight: 600 }}>Fill</span>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </div>

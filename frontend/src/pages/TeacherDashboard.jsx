@@ -5,7 +5,7 @@ import { printTableReport } from '../utils/printTableReport';
 import {
   CheckSquare, Award, Users, Check, AlertCircle, Send, BookOpen,
   FileSpreadsheet, Table, Calculator, TrendingUp, Save, Search,
-  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock, Printer
+  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock, Printer, ChevronDown
 } from 'lucide-react';
 
 const EXAM_COMPONENTS = [
@@ -57,8 +57,21 @@ export const TeacherDashboard = () => {
   const [notifyBatch, setNotifyBatch] = useState(false);
   const [savingBatch, setSavingBatch] = useState(false);
   const [excelViewMode, setExcelViewMode] = useState('spreadsheet'); // 'spreadsheet' | 'history'
+  const [showClassPicker, setShowClassPicker] = useState(false);
 
   const scoreInputRefs = useRef({});
+  const classPickerRef = useRef(null);
+
+  useEffect(() => {
+    if (!showClassPicker) return;
+    const handleOutside = (e) => {
+      if (classPickerRef.current && !classPickerRef.current.contains(e.target)) {
+        setShowClassPicker(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showClassPicker]);
 
   const loadInitial = async () => {
     try {
@@ -84,10 +97,19 @@ export const TeacherDashboard = () => {
 
           const matched = classRes.classes.filter((c) => {
             const cName = c.class_name.trim().toLowerCase();
+            const cStripped = cName.replace(/^grade\s+/i, '');
             const isFormMaster = Number(c.teacher_id) === Number(user?.id);
-            const matchesToken = tokens.some(
-              (tok) => cName === tok || cName.startsWith(`${tok} `) || cName.startsWith(`${tok}(`)
-            );
+            const matchesToken = tokens.some((tok) => {
+              const tStripped = tok.replace(/^grade\s+/i, '');
+              return (
+                cName === tok ||
+                cName.startsWith(`${tok} `) ||
+                cName.startsWith(`${tok}(`) ||
+                cStripped === tStripped ||
+                cStripped.startsWith(`${tStripped} `) ||
+                cStripped.startsWith(`${tStripped}(`)
+              );
+            });
             return isFormMaster || matchesToken;
           });
 
@@ -401,6 +423,87 @@ export const TeacherDashboard = () => {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div ref={classPickerRef} style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => setShowClassPicker((prev) => !prev)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      borderColor: '#93c5fd',
+                      background: '#eff6ff',
+                      color: '#1e40af',
+                      fontWeight: 700
+                    }}
+                    title="Dooro fasalka aad dhibcaha u xareynayso"
+                  >
+                    <BookOpen size={14} />
+                    <span>{classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Dooro Fasalka'}</span>
+                    <ChevronDown size={14} />
+                  </button>
+
+                  {showClassPicker && classes.length > 0 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 6px)',
+                        right: 0,
+                        zIndex: 60,
+                        minWidth: '240px',
+                        maxHeight: '280px',
+                        overflowY: 'auto',
+                        background: '#ffffff',
+                        border: '1px solid var(--border)',
+                        borderRadius: '10px',
+                        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+                        padding: '6px'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', padding: '4px 8px 6px' }}>
+                        Dooro Fasalka (Select Class)
+                      </div>
+                      {classes.map((c) => {
+                        const isSelected = String(c.id) === String(selectedClass);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedClass(c.id);
+                              setShowClassPicker(false);
+                            }}
+                            style={{
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              padding: '8px 10px',
+                              border: 'none',
+                              borderRadius: '7px',
+                              background: isSelected ? '#eff6ff' : 'transparent',
+                              color: isSelected ? '#1d4ed8' : '#0f172a',
+                              fontWeight: isSelected ? 700 : 500,
+                              fontSize: '0.84rem',
+                              cursor: 'pointer',
+                              textAlign: 'left'
+                            }}
+                          >
+                            <span>{c.class_name}</span>
+                            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                              {c.student_count ?? 0} arday
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   className="btn btn-sm btn-outline"
