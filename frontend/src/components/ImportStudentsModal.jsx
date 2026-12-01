@@ -152,6 +152,15 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     setParseError('');
     setImportResult(null);
     setProgress({ current: 0, total: 0 });
+
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      setFileName('');
+      setParsedRows([]);
+      setParseError(`Unsupported file "${file.name}". Please select a .xlsx, .xls, or .csv file.`);
+      e.target.value = '';
+      return;
+    }
+
     setFileName(file.name);
 
     const reader = new FileReader();
@@ -408,7 +417,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           <input
             id="bulkStudentFileInput"
             type="file"
-            accept=".csv,.xlsx,.xls"
+            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
             style={{ display: 'none' }}
             onChange={handleFileUpload}
             disabled={importing}

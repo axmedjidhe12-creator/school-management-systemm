@@ -623,14 +623,14 @@ export const SuperAdminDashboard = () => {
                 </div>
               </div>
 
-              <div className="table-responsive">
+              <div className="table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
                 <table>
                   <thead>
                     <tr>
-                      <th>Grade</th>
-                      <th>Sections</th>
-                      <th>Total Enrolled Students</th>
-                      <th>Action</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Grade</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Sections</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Total Enrolled Students</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -640,17 +640,18 @@ export const SuperAdminDashboard = () => {
                         onClick={() => setSelectedGradeView(g.gradeName)}
                         style={{ cursor: 'pointer' }}
                       >
-                        <td><strong>{g.gradeName}</strong></td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong>{g.gradeName}</strong></td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <span style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
                             {g.sections.length} {g.sections.length === 1 ? 'Section' : 'Sections'}
                           </span>
                         </td>
-                        <td><span className="badge badge-paid">{g.totalStudents} Students</span></td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-paid" style={{ whiteSpace: 'nowrap' }}>{g.totalStudents} Students</span></td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
+                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedGradeView(g.gradeName);
@@ -890,13 +891,14 @@ export const SuperAdminDashboard = () => {
                           }}
                           style={{ cursor: 'pointer' }}
                         >
-                          <td><strong>{c.class_name}</strong></td>
-                          <td>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
-                          <td><span className="badge badge-paid">{c.student_count} Students</span></td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong>{c.class_name}</strong></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-paid" style={{ whiteSpace: 'nowrap' }}>{c.student_count} Students</span></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
                               <button
                                 className="btn btn-outline btn-sm"
+                                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSelectedSectionView(c);
@@ -907,6 +909,7 @@ export const SuperAdminDashboard = () => {
                               </button>
                               <button
                                 className="btn btn-outline btn-sm"
+                                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleOpenEditClassModal(c);
@@ -916,7 +919,7 @@ export const SuperAdminDashboard = () => {
                               </button>
                               <button
                                 className="btn btn-outline btn-sm"
-                                style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                                style={{ color: 'var(--danger)', borderColor: '#fecaca', whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleDeleteClass(c.id, c.class_name);
