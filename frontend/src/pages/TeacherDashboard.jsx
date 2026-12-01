@@ -354,11 +354,11 @@ export const TeacherDashboard = () => {
                   <FileSpreadsheet size={24} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
-                    Shaxda Xareynta Dhibcaha (Excel Grade Sheet)
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                    Shaxda Xareynta Dhibcaha (Grade Sheet)
                   </h3>
-                  <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                    Ku xaree dhibcaha ardayda si toos ah oo degdeg ah sida Microsoft Excel. Guji <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.75rem' }}>Enter</kbd> ama <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.75rem' }}>↓</kbd> si aad ugu gudubto ardayga xiga!
+                  <p style={{ margin: '2px 0 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                    Guji <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.72rem' }}>Enter</kbd> ama <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.72rem' }}>↓</kbd> si aad ugu gudubto ardayga xiga.
                   </p>
                 </div>
               </div>
@@ -392,7 +392,7 @@ export const TeacherDashboard = () => {
                       })
                     });
                   }}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
                   <Printer size={14} /> Print Sheet
                 </button>
@@ -400,7 +400,7 @@ export const TeacherDashboard = () => {
                   type="button"
                   className={`btn btn-sm ${excelViewMode === 'spreadsheet' ? 'btn-primary' : 'btn-outline'}`}
                   onClick={() => setExcelViewMode('spreadsheet')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
                   <FileSpreadsheet size={14} /> Shaxda Excel
                 </button>
@@ -408,7 +408,7 @@ export const TeacherDashboard = () => {
                   type="button"
                   className={`btn btn-sm ${excelViewMode === 'history' ? 'btn-primary' : 'btn-outline'}`}
                   onClick={() => setExcelViewMode('history')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
                   <Table size={14} /> Taariikhda Dhibcaha ({exams.length})
                 </button>
@@ -416,16 +416,16 @@ export const TeacherDashboard = () => {
             </div>
 
             {/* Excel Configuration Controls */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', background: '#f8fafc', padding: '14px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', alignItems: 'end', background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)' }}>
               <div>
-                <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <Lock size={13} color="#047857" />
-                  <span>Maadadaada (Assigned Subject Only):</span>
+                <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <Lock size={12} color="#047857" />
+                  <span>Maaddadaada</span>
                 </label>
                 <input
                   type="text"
                   className="form-input"
-                  style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', cursor: 'not-allowed' }}
+                  style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', cursor: 'not-allowed', height: '36px', fontSize: '0.86rem' }}
                   value={spreadsheetSubject}
                   readOnly
                   title="Macallin kasta wuxuu xareyn karaa oo keliya dhibcaha maadadiisa"
@@ -433,15 +433,15 @@ export const TeacherDashboard = () => {
               </div>
 
               <div>
-                <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700 }}>Term-ka / Imtixaanka:</label>
+                <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Term-ka / Imtixaanka</label>
                 <select
                   className="form-select"
-                  style={{ fontWeight: 600 }}
+                  style={{ fontWeight: 600, height: '36px', fontSize: '0.86rem' }}
                   value={spreadsheetTerm}
                   onChange={(e) => setSpreadsheetTerm(e.target.value)}
                 >
-                  <option value="Term 1 - 2026">Term 1 - 2026 (Term One: 20+20+10+50)</option>
-                  <option value="Term 2 - 2026">Term 2 - 2026 (Term Two: 20+20+10+50)</option>
+                  <option value="Term 1 - 2026">Term 1 - 2026 (20+20+10+50)</option>
+                  <option value="Term 2 - 2026">Term 2 - 2026 (20+20+10+50)</option>
                   <option value="Midterm Exam 2026">Midterm Exam 2026</option>
                   <option value="Final Exam 2026">Final Exam 2026</option>
                   <option value="Monthly Assessment">Monthly Assessment</option>
@@ -449,27 +449,27 @@ export const TeacherDashboard = () => {
               </div>
 
               <div>
-                <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700 }}>Raadi Arday (Search):</label>
+                <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Raadi Arday</label>
                 <div style={{ position: 'relative' }}>
-                  <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                   <input
                     type="text"
                     className="form-input"
-                    style={{ paddingLeft: '32px' }}
-                    placeholder="Magaca ama Admission No..."
+                    style={{ paddingLeft: '30px', height: '36px', fontSize: '0.86rem' }}
+                    placeholder="Magac ama ID..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '36px' }}>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
                   onClick={() => handleQuickFillRemarks('Dedaal badan, hawl wanaagsan')}
                   title="Ku buuxi dhammaan faallada togan"
-                  style={{ flex: 1, fontSize: '0.78rem' }}
+                  style={{ flex: 1, height: '36px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
                 >
                   + Faallo Guud
                 </button>
@@ -477,7 +477,7 @@ export const TeacherDashboard = () => {
                   type="button"
                   className="btn btn-outline btn-sm"
                   onClick={handleClearAllScores}
-                  style={{ color: 'var(--danger)', borderColor: '#fecaca', fontSize: '0.78rem' }}
+                  style={{ color: 'var(--danger)', borderColor: '#fecaca', height: '36px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
                 >
                   Nadiifi
                 </button>
@@ -485,32 +485,32 @@ export const TeacherDashboard = () => {
             </div>
 
             {/* Statistics Dashboard Ribbon (Auto Calculations) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px', marginTop: '14px' }}>
-              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '10px 14px' }}>
-                <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 600 }}>Wadarta Ardayda</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d' }}>{students.length}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginTop: '12px' }}>
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '10px 12px', minHeight: '62px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 600, whiteSpace: 'nowrap' }}>Wadarta Ardayda</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#15803d', lineHeight: 1.25 }}>{students.length}</div>
               </div>
 
-              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '10px 14px' }}>
-                <div style={{ fontSize: '0.72rem', color: '#1e40af', fontWeight: 600 }}>La Xareeyay</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8' }}>
-                  {totalGraded} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: '#64748b' }}>/ {students.length}</span>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '10px 12px', minHeight: '62px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.72rem', color: '#1e40af', fontWeight: 600, whiteSpace: 'nowrap' }}>La Xareeyay</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#1d4ed8', lineHeight: 1.25 }}>
+                  {totalGraded} <span style={{ fontSize: '0.78rem', fontWeight: 500, color: '#64748b' }}>/ {students.length}</span>
                 </div>
               </div>
 
-              <div style={{ background: '#fefce8', border: '1px solid #fef08a', borderRadius: '8px', padding: '10px 14px' }}>
-                <div style={{ fontSize: '0.72rem', color: '#854d0e', fontWeight: 600 }}>Celceliska Fasalka</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#a16207' }}>{averageScore}%</div>
+              <div style={{ background: '#fefce8', border: '1px solid #fef08a', borderRadius: '8px', padding: '10px 12px', minHeight: '62px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.72rem', color: '#854d0e', fontWeight: 600, whiteSpace: 'nowrap' }}>Celceliska Fasalka</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#a16207', lineHeight: 1.25 }}>{averageScore}%</div>
               </div>
 
-              <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '8px', padding: '10px 14px' }}>
-                <div style={{ fontSize: '0.72rem', color: '#5b21b6', fontWeight: 600 }}>Dhibcaha Sare</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#6d28d9' }}>{highestScore}</div>
+              <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '8px', padding: '10px 12px', minHeight: '62px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.72rem', color: '#5b21b6', fontWeight: 600, whiteSpace: 'nowrap' }}>Dhibcaha Sare</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#6d28d9', lineHeight: 1.25 }}>{highestScore}</div>
               </div>
 
-              <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '10px 14px' }}>
-                <div style={{ fontSize: '0.72rem', color: '#065f46', fontWeight: 600 }}>Boqolkiiba Gudbay</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#047857' }}>{passRate}%</div>
+              <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '10px 12px', minHeight: '62px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.72rem', color: '#065f46', fontWeight: 600, whiteSpace: 'nowrap' }}>Boqolkiiba Gudbay</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#047857', lineHeight: 1.25 }}>{passRate}%</div>
               </div>
             </div>
           </div>
@@ -538,16 +538,16 @@ export const TeacherDashboard = () => {
                   <table className="class-list-table">
                     <thead>
                       <tr>
-                        <th className="class-list-name-th">Name</th>
+                        <th className="class-list-name-th" style={{ whiteSpace: 'nowrap' }}>Name</th>
                         {EXAM_COMPONENTS.map((comp) => (
-                          <th key={comp.key} className="class-list-grid-th" style={{ width: '105px' }}>
-                            {comp.label} / {comp.max}
+                          <th key={comp.key} className="class-list-grid-th" style={{ width: '96px', whiteSpace: 'nowrap' }}>
+                            {comp.label}/{comp.max}
                           </th>
                         ))}
-                        <th className="class-list-grid-th" style={{ width: '95px' }}>Total / 100</th>
-                        <th className="class-list-grid-th" style={{ width: '75px' }}>Grade</th>
-                        <th className="class-list-grid-th" style={{ minWidth: '180px' }}>Remarks (Faallo)</th>
-                        <th className="class-list-grid-th" style={{ width: '64px' }}>Reset</th>
+                        <th className="class-list-grid-th" style={{ width: '84px', whiteSpace: 'nowrap' }}>Total/100</th>
+                        <th className="class-list-grid-th" style={{ width: '68px', whiteSpace: 'nowrap' }}>Grade</th>
+                        <th className="class-list-grid-th" style={{ minWidth: '160px', whiteSpace: 'nowrap' }}>Remarks</th>
+                        <th className="class-list-grid-th" style={{ width: '58px', whiteSpace: 'nowrap' }}>Reset</th>
                       </tr>
                     </thead>
                     <tbody>
