@@ -1,0 +1,446 @@
+import React, { useState } from 'react';
+import * as XLSX from '../utils/xlsx.mjs';
+import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X } from 'lucide-react';
+import { apiRequest } from '../services/api';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const normalizeHeader = (key = '') =>
+  String(key)
+    .trim()
+    .toLowerCase()
+    .replace(/[()]/g, '')
+    .replace(/[\s\-]+/g, '_');
+
+const normalizeRow = (rawRow) => {
+  const mapped = {};
+  Object.keys(rawRow || {}).forEach((k) => {
+    mapped[normalizeHeader(k)] = rawRow[k];
+  });
+
+  const full_name = String(mapped.full_name || mapped.name || mapped.teacher || mapped.teacher_name || '').trim();
+  const email = String(mapped.email || mapped.teacher_email || '').trim().toLowerCase();
+  const subject = String(mapped.subject || mapped.subjects || mapped.subjects_taught || mapped.subject_taught || '').trim();
+  const assigned_classes = String(mapped.classes_taught || mapped.assigned_classes || mapped.classes || '').trim();
+  const formMasterText = String(mapped.form_master || mapped.form_master_class || '').trim();
+  const password = String(mapped.password || 'Password123!').trim() || 'Password123!';
+
+  return {
+    full_name,
+    email,
+    subject,
+    assigned_classes,
+    formMasterText,
+    password
+  };
+};
+
+const matchClassByName = (classes, classText) => {
+  if (!classText || classText.toLowerCase() === 'none' || !Array.isArray(classes)) return null;
+  const cand = classText.trim().toLowerCase();
+
+  const exact = classes.find((c) => c.class_name.trim().toLowerCase() === cand);
+  if (exact) return exact;
+
+  const prefix = classes.find((c) => {
+    const name = c.class_name.trim().toLowerCase();
+    return name.startsWith(`${cand} `) || name.startsWith(`${cand}(`) || name === cand;
+  });
+  if (prefix) return prefix;
+
+  const strippedCand = cand.replace(/^grade\s+/i, '');
+  return (
+    classes.find((c) => {
+      const strippedName = c.class_name.trim().toLowerCase().replace(/^grade\s+/i, '');
+      return (
+        strippedName === strippedCand ||
+        strippedName.startsWith(`${strippedCand} `) ||
+        strippedName.startsWith(`${strippedCand}(`)
+      );
+    }) || null
+  );
+};
+
+export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers, onImportSuccess }) => {
+  const [fileName, setFileName] = useState('');
+  const [parsedRows, setParsedRows] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const [parseError, setParseError] = useState('');
+
+  if (!isOpen) return null;
+
+  const resetState = () => {
+    setFileName('');
+    setParsedRows([]);
+    setImportResult(null);
+    setParseError('');
+  };
+
+  const handleClose = () => {
+    if (importing) return;
+    resetState();
+    onClose();
+  };
+
+  const templateRows = [
+    {
+      full_name: 'Abaan Ahmed',
+      email: 'abaan.ahmed@school.edu',
+      subject: 'Biology',
+      classes_taught: 'Grade 10-A, Grade 11-A',
+      form_master: 'Grade 10-A',
+      password: 'Password123!'
+    },
+    {
+      full_name: 'Hodan Warsame',
+      email: 'hodan.warsame@school.edu',
+      subject: 'Mathematics, Physics',
+      classes_taught: 'All Classes',
+      form_master: '',
+      password: 'Password123!'
+    }
+  ];
+
+  const handleDownloadCSV = () => {
+    const headers = ['full_name', 'email', 'subject', 'classes_taught', 'form_master', 'password'];
+    const csvLines = [
+      headers.join(','),
+      ...templateRows.map((r) => headers.map((h) => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'teachers_import_template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadExcel = () => {
+    const ws = XLSX.utils.json_to_sheet(templateRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Teachers');
+    XLSX.writeFile(wb, 'teachers_import_template.xlsx');
+  };
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setParseError('');
+    setImportResult(null);
+    setFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) {
+          setParseError('The uploaded file does not contain any sheets.');
+          return;
+        }
+        const rawRows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: '' });
+        if (rawRows.length === 0) {
+          setParseError('The uploaded file is empty (no data rows found).');
+          return;
+        }
+
+        const existingEmails = new Set((existingTeachers || []).map((t) => String(t.email || '').toLowerCase()));
+        const seenEmails = new Set();
+
+        const validated = rawRows.map((raw, idx) => {
+          const rowNumber = idx + 2;
+          const norm = normalizeRow(raw);
+          const errors = [];
+
+          if (!norm.full_name) errors.push('Missing full_name');
+          if (!norm.email) {
+            errors.push('Missing email');
+          } else if (!EMAIL_REGEX.test(norm.email)) {
+            errors.push('Invalid email');
+          } else if (existingEmails.has(norm.email)) {
+            errors.push('Email already registered');
+          } else if (seenEmails.has(norm.email)) {
+            errors.push('Duplicate email in file');
+          }
+
+          let formMasterClass = null;
+          if (norm.formMasterText && norm.formMasterText.toLowerCase() !== 'none') {
+            formMasterClass = matchClassByName(classes, norm.formMasterText);
+            if (!formMasterClass) {
+              errors.push(`Form Master class "${norm.formMasterText}" not found`);
+            }
+          }
+
+          if (norm.email) seenEmails.add(norm.email);
+
+          return {
+            rowNumber,
+            full_name: norm.full_name,
+            email: norm.email,
+            subject: norm.subject,
+            assigned_classes: norm.assigned_classes,
+            formMasterDisplay: formMasterClass
+              ? formMasterClass.class_name
+              : norm.formMasterText && norm.formMasterText.toLowerCase() !== 'none'
+                ? norm.formMasterText
+                : 'None',
+            form_master_class_id: formMasterClass ? formMasterClass.id : '',
+            password: norm.password,
+            errors,
+            isValid: errors.length === 0
+          };
+        });
+
+        setParsedRows(validated);
+      } catch (err) {
+        console.error(err);
+        setParseError('Could not read file. Please upload a valid .csv or .xlsx file.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    e.target.value = '';
+  };
+
+  const validRows = parsedRows.filter((r) => r.isValid);
+  const invalidRows = parsedRows.filter((r) => !r.isValid);
+
+  const handleImportValid = async () => {
+    if (validRows.length === 0) return;
+    setImporting(true);
+    setParseError('');
+    try {
+      const payload = validRows.map((r) => ({
+        rowNumber: r.rowNumber,
+        full_name: r.full_name,
+        email: r.email,
+        subject: r.subject,
+        assigned_classes: r.assigned_classes,
+        form_master_class_id: r.form_master_class_id || null,
+        password: r.password
+      }));
+
+      const res = await apiRequest('/users/teachers/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ teachers: payload })
+      });
+
+      setImportResult(res);
+      if (onImportSuccess) {
+        await onImportSuccess(res);
+      }
+    } catch (err) {
+      setParseError(err.message || 'Bulk import failed.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box" style={{ maxWidth: '840px', width: '95%' }}>
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <FileSpreadsheet size={20} color="var(--primary)" />
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Import Teachers (CSV / Excel)</h3>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={importing}>
+            <X size={15} />
+          </button>
+        </div>
+
+        {/* Step 1: Template Download & File Upload */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '12px 14px',
+            background: '#f8fafc',
+            borderRadius: '8px',
+            border: '1px solid var(--border)',
+            marginBottom: '16px'
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>1. Download Sample Template</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Columns: <code>full_name</code>, <code>email</code>, <code>subject</code>, <code>classes_taught</code>, <code>form_master</code>, <code>password</code>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadCSV}>
+              <Download size={14} /> CSV Template
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadExcel}>
+              <Download size={14} /> Excel (.xlsx) Template
+            </button>
+          </div>
+        </div>
+
+        <div style={{ marginBottom: '16px' }}>
+          <label
+            htmlFor="bulkTeacherFileInput"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              padding: '18px',
+              border: '2px dashed var(--border)',
+              borderRadius: '8px',
+              cursor: importing ? 'not-allowed' : 'pointer',
+              background: '#ffffff',
+              color: 'var(--text-main)',
+              fontWeight: 500,
+              fontSize: '0.92rem'
+            }}
+          >
+            <Upload size={18} color="var(--primary)" />
+            <span>{fileName ? `Selected: ${fileName} (Click to change file)` : '2. Choose .csv or .xlsx file to upload & preview'}</span>
+          </label>
+          <input
+            id="bulkTeacherFileInput"
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            style={{ display: 'none' }}
+            onChange={handleFileUpload}
+            disabled={importing}
+          />
+        </div>
+
+        {parseError && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: '8px',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: 'var(--danger)',
+              fontSize: '0.88rem',
+              marginBottom: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <AlertCircle size={16} />
+            <span>{parseError}</span>
+          </div>
+        )}
+
+        {importResult && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '8px',
+              background: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              color: '#065f46',
+              fontSize: '0.9rem',
+              marginBottom: '14px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+              <CheckCircle size={17} />
+              <span>{importResult.message}</span>
+            </div>
+            {importResult.failed && importResult.failed.length > 0 && (
+              <div style={{ marginTop: '8px', color: 'var(--danger)', fontSize: '0.82rem' }}>
+                {importResult.failed.map((f, idx) => (
+                  <div key={idx}>Row {f.row} ({f.full_name || f.email}): {f.error}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Preview Table */}
+        {parsedRows.length > 0 && !importResult && (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '0.86rem' }}>
+                <span className="badge" style={{ background: '#f1f5f9', color: 'var(--text-main)' }}>
+                  Total: {parsedRows.length}
+                </span>
+                <span className="badge badge-paid">
+                  Valid: {validRows.length}
+                </span>
+                {invalidRows.length > 0 && (
+                  <span className="badge badge-unpaid">
+                    Errors (will be skipped): {invalidRows.length}
+                  </span>
+                )}
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={resetState} disabled={importing}>
+                Clear
+              </button>
+            </div>
+
+            <div className="table-responsive" style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '8px' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>Teacher</th>
+                    <th>Email</th>
+                    <th>Subject(s)</th>
+                    <th>Classes Taught</th>
+                    <th>Form Master</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parsedRows.map((row) => (
+                    <tr key={row.rowNumber} style={{ background: row.isValid ? 'transparent' : '#fef2f2' }}>
+                      <td>{row.rowNumber}</td>
+                      <td><strong>{row.full_name || '—'}</strong></td>
+                      <td style={{ fontSize: '0.82rem' }}>{row.email || '—'}</td>
+                      <td>{row.subject || '—'}</td>
+                      <td style={{ fontSize: '0.82rem' }}>{row.assigned_classes || 'All classes'}</td>
+                      <td>{row.formMasterDisplay}</td>
+                      <td>
+                        {row.isValid ? (
+                          <span className="badge badge-paid">Valid</span>
+                        ) : (
+                          <span style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: 600 }}>
+                            {row.errors.join(', ')}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
+          <button type="button" className="btn btn-outline" onClick={handleClose} disabled={importing}>
+            {importResult ? 'Close' : 'Cancel'}
+          </button>
+          {!importResult && parsedRows.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleImportValid}
+              disabled={importing || validRows.length === 0}
+            >
+              {importing
+                ? 'Importing...'
+                : `Import ${validRows.length} Valid Teacher${validRows.length === 1 ? '' : 's'}`}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ImportTeachersModal;

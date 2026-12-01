@@ -4,6 +4,7 @@ const {
   getTeachers,
   getStudents,
   createTeacher,
+  bulkImportTeachers,
   updateTeacher,
   createStudent,
   bulkImportStudents,
@@ -22,6 +23,7 @@ router.get('/students', getStudents);
 
 // Super admin user management
 router.post('/teachers', requireRole('super_admin'), createTeacher);
+router.post('/teachers/bulk', requireRole('super_admin'), bulkImportTeachers);
 router.put('/teachers/:id', requireRole('super_admin'), updateTeacher);
 router.post('/students', requireRole('super_admin'), createStudent);
 router.post('/students/bulk', requireRole('super_admin'), bulkImportStudents);

@@ -65,6 +65,45 @@ const getStudents = async (req, res, next) => {
   }
 };
 
+/**
+ * Shared single-teacher registration helper used by both createTeacher and bulkImportTeachers.
+ */
+const registerSingleTeacher = async (connection, schoolId, payload) => {
+  const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url } = payload;
+
+  const salt = await bcrypt.genSalt(10);
+  const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
+
+  const [result] = await connection.query(
+    `INSERT INTO users (school_id, full_name, email, password_hash, role, subject, assigned_classes, avatar_url)
+     VALUES (?, ?, ?, ?, 'teacher', ?, ?, ?)`,
+    [
+      schoolId,
+      full_name.trim(),
+      email.trim().toLowerCase(),
+      passwordHash,
+      subject ? String(subject).trim() : null,
+      assigned_classes
+        ? Array.isArray(assigned_classes)
+          ? assigned_classes.join(', ')
+          : String(assigned_classes).trim()
+        : null,
+      avatar_url || null
+    ]
+  );
+
+  const teacherId = result.insertId;
+
+  if (form_master_class_id) {
+    await connection.query(
+      `UPDATE classes SET teacher_id = ? WHERE id = ? AND school_id = ?`,
+      [teacherId, form_master_class_id, schoolId]
+    );
+  }
+
+  return teacherId;
+};
+
 // POST /api/users/teachers (Super Admin)
 const createTeacher = async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -77,34 +116,15 @@ const createTeacher = async (req, res, next) => {
     }
 
     await connection.beginTransaction();
-
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-
-    const [result] = await connection.query(
-      `INSERT INTO users (school_id, full_name, email, password_hash, role, subject, assigned_classes, avatar_url)
-       VALUES (?, ?, ?, ?, 'teacher', ?, ?, ?)`,
-      [
-        schoolId,
-        full_name.trim(),
-        email.trim().toLowerCase(),
-        passwordHash,
-        subject ? subject.trim() : null,
-        assigned_classes ? (Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes.trim()) : null,
-        avatar_url || null
-      ]
-    );
-
-    const teacherId = result.insertId;
-
-    // If assigned as Form Master for a class, update that class
-    if (form_master_class_id) {
-      await connection.query(
-        `UPDATE classes SET teacher_id = ? WHERE id = ? AND school_id = ?`,
-        [teacherId, form_master_class_id, schoolId]
-      );
-    }
-
+    const teacherId = await registerSingleTeacher(connection, schoolId, {
+      full_name,
+      email,
+      password,
+      subject,
+      assigned_classes,
+      form_master_class_id,
+      avatar_url
+    });
     await connection.commit();
 
     res.status(201).json({
@@ -114,6 +134,78 @@ const createTeacher = async (req, res, next) => {
     });
   } catch (error) {
     await connection.rollback();
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
+// POST /api/users/teachers/bulk (Super Admin - Bulk CSV/Excel Import)
+const bulkImportTeachers = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const schoolId = req.user.school_id;
+    const { teachers } = req.body;
+
+    if (!Array.isArray(teachers) || teachers.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No teacher rows provided for import.'
+      });
+    }
+
+    const imported = [];
+    const failed = [];
+
+    for (let i = 0; i < teachers.length; i++) {
+      const row = teachers[i] || {};
+      const rowNum = row.rowNumber || i + 1;
+
+      if (!row.full_name || !row.email) {
+        failed.push({
+          row: rowNum,
+          full_name: row.full_name || '',
+          email: row.email || '',
+          error: 'Missing required fields (full_name or email).'
+        });
+        continue;
+      }
+
+      try {
+        await connection.beginTransaction();
+        const teacherId = await registerSingleTeacher(connection, schoolId, row);
+        await connection.commit();
+
+        imported.push({
+          row: rowNum,
+          userId: teacherId,
+          full_name: row.full_name.trim(),
+          email: row.email.trim().toLowerCase()
+        });
+      } catch (err) {
+        await connection.rollback();
+        let reason = err.message || 'Failed to register teacher.';
+        if (err.code === 'ER_DUP_ENTRY') {
+          reason = `Email "${row.email}" already exists.`;
+        }
+        failed.push({
+          row: rowNum,
+          full_name: row.full_name || '',
+          email: row.email || '',
+          error: reason
+        });
+      }
+    }
+
+    res.status(imported.length > 0 ? 201 : 400).json({
+      success: imported.length > 0,
+      message: `${imported.length} teachers imported successfully.${failed.length > 0 ? ` ${failed.length} skipped.` : ''}`,
+      importedCount: imported.length,
+      failedCount: failed.length,
+      imported,
+      failed
+    });
+  } catch (error) {
     next(error);
   } finally {
     connection.release();
@@ -627,6 +719,7 @@ module.exports = {
   getTeachers,
   getStudents,
   createTeacher,
+  bulkImportTeachers,
   updateTeacher,
   createStudent,
   bulkImportStudents,

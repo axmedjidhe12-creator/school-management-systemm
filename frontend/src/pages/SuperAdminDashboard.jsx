@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { printEmailLogsReport } from '../utils/printEmailLogs';
 import { printTableReport } from '../utils/printTableReport';
 import ImportStudentsModal from '../components/ImportStudentsModal';
+import ImportTeachersModal from '../components/ImportTeachersModal';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
@@ -49,6 +50,7 @@ export const SuperAdminDashboard = () => {
 
   // Teacher Modal (Create / Edit)
   const [showTeacherModal, setShowTeacherModal] = useState(false);
+  const [showImportTeachersModal, setShowImportTeachersModal] = useState(false);
   const [editingTeacherId, setEditingTeacherId] = useState(null);
   const [teacherForm, setTeacherForm] = useState({
     full_name: '',
@@ -985,6 +987,13 @@ export const SuperAdminDashboard = () => {
                   }
                 >
                   <Printer size={15} /> Print Teachers
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setShowImportTeachersModal(true)}
+                >
+                  <Plus size={15} /> Import Teachers
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={handleOpenNewTeacherModal}>
                   <Plus size={16} /> Add Teacher
@@ -2054,6 +2063,17 @@ export const SuperAdminDashboard = () => {
         onClose={() => setShowImportStudentsModal(false)}
         classes={classes}
         existingStudents={students}
+        onImportSuccess={async (res) => {
+          if (res?.message) showNotification(res.message);
+          await loadData();
+        }}
+      />
+      {/* MODAL: BULK IMPORT TEACHERS (CSV / EXCEL) */}
+      <ImportTeachersModal
+        isOpen={showImportTeachersModal}
+        onClose={() => setShowImportTeachersModal(false)}
+        classes={classes}
+        existingTeachers={teachers}
         onImportSuccess={async (res) => {
           if (res?.message) showNotification(res.message);
           await loadData();
