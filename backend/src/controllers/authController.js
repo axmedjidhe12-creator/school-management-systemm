@@ -54,29 +54,41 @@ const buildAuthResponse = (user, message) => {
 // POST /api/auth/login
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const rawIdentifier = req.body.identifier ?? req.body.email;
+    const { password } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    if (!rawIdentifier || !password) {
+      return res.status(400).json({ success: false, message: 'Email / Admission No and password are required.' });
     }
 
+    const identifier = String(rawIdentifier).trim();
+
     const [users] = await pool.query(
-      `${USER_SELECT_QUERY} WHERE u.email = ? AND u.deleted_at IS NULL AND s.deleted_at IS NULL`,
-      [email.trim().toLowerCase()]
+      `${USER_SELECT_QUERY}
+       WHERE (LOWER(u.email) = LOWER(?) OR (u.role = 'student' AND LOWER(st.admission_no) = LOWER(?)))
+         AND u.deleted_at IS NULL
+         AND s.deleted_at IS NULL`,
+      [identifier, identifier]
     );
 
     if (users.length === 0) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+      return res.status(401).json({ success: false, message: 'Invalid email, Admission No, or password.' });
     }
 
-    const user = users[0];
-
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    let matchedUser = null;
+    for (const candidate of users) {
+      const isMatch = await bcrypt.compare(password, candidate.password_hash);
+      if (isMatch) {
+        matchedUser = candidate;
+        break;
+      }
     }
 
-    res.json(buildAuthResponse(user, 'Login successful'));
+    if (!matchedUser) {
+      return res.status(401).json({ success: false, message: 'Invalid email, Admission No, or password.' });
+    }
+
+    res.json(buildAuthResponse(matchedUser, 'Login successful'));
   } catch (error) {
     next(error);
   }
@@ -85,15 +97,20 @@ const login = async (req, res, next) => {
 // POST /api/auth/biometric
 const biometricLogin = async (req, res, next) => {
   try {
-    const { email } = req.body;
+    const rawIdentifier = req.body.identifier ?? req.body.email;
 
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required for biometric login.' });
+    if (!rawIdentifier) {
+      return res.status(400).json({ success: false, message: 'Email or Admission No is required for biometric login.' });
     }
 
+    const identifier = String(rawIdentifier).trim();
+
     const [users] = await pool.query(
-      `${USER_SELECT_QUERY} WHERE u.email = ? AND u.deleted_at IS NULL AND s.deleted_at IS NULL`,
-      [email.trim().toLowerCase()]
+      `${USER_SELECT_QUERY}
+       WHERE (LOWER(u.email) = LOWER(?) OR (u.role = 'student' AND LOWER(st.admission_no) = LOWER(?)))
+         AND u.deleted_at IS NULL
+         AND s.deleted_at IS NULL`,
+      [identifier, identifier]
     );
 
     if (users.length === 0) {

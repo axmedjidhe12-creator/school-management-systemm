@@ -185,9 +185,9 @@ export const Login = () => {
           <form onSubmit={handleSubmit}>
             <div className="login-soft-input-wrap">
               <input
-                type="email"
+                type="text"
                 className="login-soft-input"
-                placeholder="Email"
+                placeholder="Email or Admission No (e.g. STU-0001)"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -309,9 +309,9 @@ export const Login = () => {
 
             <div className="login-soft-input-wrap" style={{ marginTop: '16px', marginBottom: '10px' }}>
               <input
-                type="email"
+                type="text"
                 className="login-soft-input"
-                placeholder="Geli Email-kaaga (Account Email)"
+                placeholder="Email ama Admission No (e.g. STU-0001)"
                 value={bioEmail}
                 onChange={(e) => setBioEmail(e.target.value)}
               />
