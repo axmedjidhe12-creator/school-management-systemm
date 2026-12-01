@@ -50,6 +50,7 @@ export const TeacherDashboard = () => {
   // Exam state - strictly locked to teacher's assigned subject
   const [exams, setExams] = useState([]);
   const spreadsheetSubject = user?.subject || 'Mathematics';
+  const [activeSchoolTerm, setActiveSchoolTerm] = useState('Term 1 - 2026');
   const [spreadsheetTerm, setSpreadsheetTerm] = useState('Term 1 - 2026');
   const [spreadsheetScores, setSpreadsheetScores] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -61,10 +62,43 @@ export const TeacherDashboard = () => {
 
   const loadInitial = async () => {
     try {
-      const classRes = await apiRequest('/classes');
+      const [classRes, schoolRes] = await Promise.all([
+        apiRequest('/classes'),
+        apiRequest('/schools/current').catch(() => null)
+      ]);
+
+      if (schoolRes?.success && schoolRes.school?.active_term) {
+        setActiveSchoolTerm(schoolRes.school.active_term);
+        setSpreadsheetTerm(schoolRes.school.active_term);
+      }
+
       if (classRes.success && classRes.classes.length > 0) {
-        setClasses(classRes.classes);
-        setSelectedClass(classRes.classes[0].id);
+        const rawAssigned = String(user?.assigned_classes || '').trim();
+        let filteredClasses = classRes.classes;
+
+        if (rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) {
+          const tokens = rawAssigned
+            .split(',')
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean);
+
+          const matched = classRes.classes.filter((c) => {
+            const cName = c.class_name.trim().toLowerCase();
+            const isFormMaster = Number(c.teacher_id) === Number(user?.id);
+            const matchesToken = tokens.some(
+              (tok) => cName === tok || cName.startsWith(`${tok} `) || cName.startsWith(`${tok}(`)
+            );
+            return isFormMaster || matchesToken;
+          });
+
+          if (matched.length > 0) {
+            filteredClasses = matched;
+          }
+        }
+
+        setClasses(filteredClasses);
+        const preferred = filteredClasses.find((c) => Number(c.student_count || 0) > 0) || filteredClasses[0];
+        setSelectedClass(preferred.id);
       }
     } catch (err) {
       console.error(err);
@@ -104,7 +138,10 @@ export const TeacherDashboard = () => {
 
   // Sync spreadsheetScores whenever students, exams, subject, or term change
   useEffect(() => {
-    if (students.length === 0) return;
+    if (students.length === 0) {
+      setSpreadsheetScores({});
+      return;
+    }
     const initialScores = {};
     students.forEach((s) => {
       const existingExam = exams.find(
@@ -433,19 +470,39 @@ export const TeacherDashboard = () => {
               </div>
 
               <div>
-                <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Term-ka / Imtixaanka</label>
-                <select
-                  className="form-select"
-                  style={{ fontWeight: 600, height: '36px', fontSize: '0.86rem' }}
-                  value={spreadsheetTerm}
-                  onChange={(e) => setSpreadsheetTerm(e.target.value)}
-                >
-                  <option value="Term 1 - 2026">Term 1 - 2026 (20+20+10+50)</option>
-                  <option value="Term 2 - 2026">Term 2 - 2026 (20+20+10+50)</option>
-                  <option value="Midterm Exam 2026">Midterm Exam 2026</option>
-                  <option value="Final Exam 2026">Final Exam 2026</option>
-                  <option value="Monthly Assessment">Monthly Assessment</option>
-                </select>
+                <label className="form-label" style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>
+                  Term-ka / Imtixaanka
+                </label>
+                {activeSchoolTerm === 'Term 1 - 2026' ? (
+                  <div
+                    className="form-input"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      height: '36px',
+                      fontSize: '0.85rem',
+                      fontWeight: 700,
+                      background: '#eff6ff',
+                      color: '#1e40af',
+                      borderColor: '#bfdbfe'
+                    }}
+                    title="Principal-ka ayaa fura Term 2 marka Term 1 dhammaado"
+                  >
+                    <span>Term 1 - 2026</span>
+                    <span style={{ fontSize: '0.7rem', background: '#dbeafe', padding: '1px 6px', borderRadius: '999px' }}>Active</span>
+                  </div>
+                ) : (
+                  <select
+                    className="form-select"
+                    style={{ fontWeight: 600, height: '36px', fontSize: '0.86rem' }}
+                    value={spreadsheetTerm}
+                    onChange={(e) => setSpreadsheetTerm(e.target.value)}
+                  >
+                    <option value="Term 2 - 2026">Term 2 - 2026 (Active)</option>
+                    <option value="Term 1 - 2026">Term 1 - 2026 (Saved)</option>
+                  </select>
+                )}
               </div>
 
               <div>
@@ -526,6 +583,12 @@ export const TeacherDashboard = () => {
                 <div className="class-list-meta-item">
                   <span className="class-list-meta-label">Teacher:</span>
                   <span className="class-list-meta-line">{user?.full_name || 'Teacher'}</span>
+                </div>
+                <div className="class-list-meta-item">
+                  <span className="class-list-meta-label">Class / Section:</span>
+                  <span className="class-list-meta-line">
+                    {classes.find((c) => String(c.id) === String(selectedClass))?.class_name || '—'}
+                  </span>
                 </div>
                 <div className="class-list-meta-item">
                   <span className="class-list-meta-label">Subject:</span>

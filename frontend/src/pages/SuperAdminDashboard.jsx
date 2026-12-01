@@ -34,7 +34,8 @@ export const SuperAdminDashboard = () => {
     messaging_number: '',
     logo_url: '',
     theme_color: '#2563eb',
-    motto: 'Excellence in Education'
+    motto: 'Excellence in Education',
+    active_term: 'Term 1 - 2026'
   });
 
   const [loading, setLoading] = useState(true);
@@ -119,7 +120,8 @@ export const SuperAdminDashboard = () => {
           school_email: schoolRes.value.school.school_email || '',
           messaging_number: schoolRes.value.school.messaging_number || '',
           theme_color: schoolRes.value.school.theme_color || '#2563eb',
-          motto: schoolRes.value.school.motto || 'Excellence in Education'
+          motto: schoolRes.value.school.motto || 'Excellence in Education',
+          active_term: schoolRes.value.school.active_term || 'Term 1 - 2026'
         });
       }
     } catch (err) {
@@ -576,6 +578,42 @@ export const SuperAdminDashboard = () => {
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Late</span>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div className="content-card" style={{ marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h3 className="card-title" style={{ margin: 0 }}>Active Grading Term (Term-ka Dhibcaha Macallimiinta)</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', marginTop: '2px' }}>
+                Marka Term 1 dhammaado, u beddel Term 2 si macallimiintu u bilaabaan xareynta Term 2 iyadoo xogta Term 1 keydsan tahay.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              {['Term 1 - 2026', 'Term 2 - 2026'].map((termOpt) => {
+                const isActive = (schoolInfo.active_term || 'Term 1 - 2026') === termOpt;
+                return (
+                  <button
+                    key={termOpt}
+                    type="button"
+                    className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={async () => {
+                      if (isActive) return;
+                      try {
+                        await apiRequest('/schools/current', {
+                          method: 'PUT',
+                          body: JSON.stringify({ ...schoolInfo, active_term: termOpt })
+                        });
+                        setSchoolInfo((prev) => ({ ...prev, active_term: termOpt }));
+                        showNotification(`Active grading term switched to ${termOpt}.`);
+                      } catch (err) {
+                        alert(err.message);
+                      }
+                    }}
+                  >
+                    {isActive ? `✓ ${termOpt} (Active)` : `Switch to ${termOpt}`}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

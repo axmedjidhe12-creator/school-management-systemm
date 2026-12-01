@@ -111,10 +111,11 @@ const initDatabase = async () => {
       `UPDATE users SET role = 'root_admin' WHERE email = 'axmedjidhe12@gmail.com' AND deleted_at IS NULL AND role != 'root_admin'`
     );
 
-    // 6️⃣ Ensure schools table has per-school school_email and messaging_number columns
+    // 6️⃣ Ensure schools table has per-school school_email, messaging_number, and active_term columns
     const schoolMessagingCols = [
       { name: 'school_email', def: 'VARCHAR(150) DEFAULT NULL AFTER `phone`' },
-      { name: 'messaging_number', def: 'VARCHAR(50) DEFAULT NULL AFTER `school_email`' }
+      { name: 'messaging_number', def: 'VARCHAR(50) DEFAULT NULL AFTER `school_email`' },
+      { name: 'active_term', def: "VARCHAR(50) NOT NULL DEFAULT 'Term 1 - 2026' AFTER `motto`" }
     ];
     for (const col of schoolMessagingCols) {
       const [existingCols] = await pool.query(
