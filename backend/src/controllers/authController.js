@@ -67,9 +67,9 @@ const login = async (req, res, next) => {
     const [users] = await pool.query(
       `${USER_SELECT_QUERY}
        WHERE (
-         LOWER(u.email) = LOWER(?)
-         OR (u.role = 'student' AND LOWER(st.admission_no) = LOWER(?))
-         OR (u.role = 'teacher' AND u.teacher_code = ?)
+         LOWER(TRIM(u.email)) = LOWER(?)
+         OR (u.role = 'student' AND LOWER(TRIM(st.admission_no)) = LOWER(?))
+         OR (u.role = 'teacher' AND TRIM(u.teacher_code) = ?)
        )
          AND u.deleted_at IS NULL
          AND s.deleted_at IS NULL`,

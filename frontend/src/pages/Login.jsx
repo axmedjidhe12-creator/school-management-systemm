@@ -20,8 +20,7 @@ export const Login = () => {
   const trimmedIdentifier = email.trim();
   const isStudentAdmissionInput =
     trimmedIdentifier.length > 0 &&
-    !trimmedIdentifier.includes('@') &&
-    !/^\d{4}$/.test(trimmedIdentifier);
+    !trimmedIdentifier.includes('@');
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -161,7 +160,7 @@ export const Login = () => {
                 type={showPassword ? 'text' : 'password'}
                 className="login-soft-input"
                 style={{ paddingRight: '44px' }}
-                placeholder={isStudentAdmissionInput ? 'Password (Not required for Student ID)' : 'Password'}
+                placeholder={isStudentAdmissionInput && !/^\d{4}$/.test(trimmedIdentifier) ? 'Password (Not required for Student ID)' : 'Password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required={!isStudentAdmissionInput}
