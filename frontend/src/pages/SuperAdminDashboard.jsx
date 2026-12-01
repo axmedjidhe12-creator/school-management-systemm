@@ -991,16 +991,7 @@ export const SuperAdminDashboard = () => {
                     filteredStudents.map((s) => (
                       <tr key={s.student_id}>
                         <td>
-                          <div className="avatar-cell">
-                            {s.avatar_url ? (
-                              <img src={s.avatar_url} alt={s.full_name} className="avatar-img" />
-                            ) : (
-                              <div className="avatar-placeholder">{getInitials(s.full_name)}</div>
-                            )}
-                            <div>
-                              <strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong>
-                            </div>
-                          </div>
+                          <strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
                         <td>{s.class_name}</td>
@@ -1814,42 +1805,6 @@ export const SuperAdminDashboard = () => {
                   </div>
                 </div>
               )}
-
-              {/* Optional Student Photo */}
-              <div className="form-group">
-                <label className="form-label">Student Photo / Sawirka Ardayga (Optional - Mana ahan waajib)</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  {studentForm.avatar_url ? (
-                    <img src={studentForm.avatar_url} alt="Student Preview" className="preview-thumb" />
-                  ) : (
-                    <div className="preview-thumb" style={{ background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Camera size={20} color="var(--text-muted)" />
-                    </div>
-                  )}
-                  <div>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      id="studentPhotoInput"
-                      style={{ display: 'none' }}
-                      onChange={(e) => handleImageUpload(e, (base64) => setStudentForm({ ...studentForm, avatar_url: base64 }))}
-                    />
-                    <label htmlFor="studentPhotoInput" className="btn btn-outline btn-sm">
-                      <Upload size={14} /> Soo Geli Sawir
-                    </label>
-                    {studentForm.avatar_url && (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        style={{ marginLeft: '8px', color: 'var(--danger)' }}
-                        onClick={() => setStudentForm({ ...studentForm, avatar_url: '' })}
-                      >
-                        Kasaar
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setShowStudentModal(false)}>Cancel</button>
