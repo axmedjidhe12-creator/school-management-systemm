@@ -1217,12 +1217,12 @@ export const TeacherDashboard = () => {
                 printTableReport({
                   title: `${selectedClassName} — Student Roster`,
                   subtitle: `Teacher: ${user?.full_name || 'Teacher'}`,
-                  columns: ['#', 'Admission No', 'Student Name', 'Email', 'Enrolled On'],
+                  columns: ['#', 'Admission No', 'Student Name', 'Phone Number', 'Enrolled On'],
                   rows: students.map((s, i) => [
                     i + 1,
                     s.admission_no,
                     s.full_name,
-                    s.email,
+                    s.phone || 'Not set',
                     new Date(s.created_at).toLocaleDateString()
                   ])
                 });
@@ -1237,7 +1237,7 @@ export const TeacherDashboard = () => {
                 <tr>
                   <th>Admission No</th>
                   <th>Student Name</th>
-                  <th>Email</th>
+                  <th>Phone Number</th>
                   <th>Enrolled On</th>
                 </tr>
               </thead>
@@ -1246,7 +1246,7 @@ export const TeacherDashboard = () => {
                   <tr key={s.student_id}>
                     <td><code>{s.admission_no}</code></td>
                     <td><strong>{s.full_name}</strong></td>
-                    <td>{s.email}</td>
+                    <td>{s.phone || <em style={{ color: 'var(--text-muted)' }}>Not set</em>}</td>
                     <td>{new Date(s.created_at).toLocaleDateString()}</td>
                   </tr>
                 ))}

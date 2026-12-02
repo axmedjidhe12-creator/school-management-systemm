@@ -217,12 +217,12 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           }
 
           if (!norm.full_name) errors.push('Missing full_name');
-          if (!norm.email) {
-            errors.push('Missing email');
-          } else if (!EMAIL_REGEX.test(norm.email)) {
-            errors.push('Invalid email');
-          } else if (seenEmails.has(norm.email)) {
-            errors.push('Duplicate email in file');
+          if (norm.email) {
+            if (!EMAIL_REGEX.test(norm.email)) {
+              errors.push('Invalid email');
+            } else if (seenEmails.has(norm.email)) {
+              errors.push('Duplicate email in file');
+            }
           }
 
           if (!norm.admission_no) {
@@ -552,7 +552,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                   <tr>
                     <th>Row</th>
                     <th>Full Name</th>
-                    <th>Email</th>
+                    <th>Phone Number</th>
                     <th>Admission No</th>
                     <th>Class / Section</th>
                     <th>Tuition</th>
@@ -574,7 +574,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                     >
                       <td>{row.rowNumber}</td>
                       <td><strong>{row.full_name || '—'}</strong></td>
-                      <td style={{ fontSize: '0.82rem' }}>{row.email || '—'}</td>
+                      <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{row.phone || row.email || '—'}</td>
                       <td>{row.admission_no || '—'}</td>
                       <td>{row.classDisplay}</td>
                       <td>{row.tuition_amount} Birr</td>

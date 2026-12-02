@@ -101,12 +101,14 @@ const recordBatchAttendance = async (req, res, next) => {
       );
 
       for (const student of absentUsers) {
-        sendAbsenceAlertEmail({
-          school_id: schoolId,
-          to: student.email,
-          studentName: student.full_name,
-          date
-        }).catch(err => console.error('Absence email error:', err.message));
+        if (student.email && !student.email.endsWith('.local')) {
+          sendAbsenceAlertEmail({
+            school_id: schoolId,
+            to: student.email,
+            studentName: student.full_name,
+            date
+          }).catch(err => console.error('Absence email error:', err.message));
+        }
       }
 
       whatsappQueue = await dispatchPhoneNotifications(

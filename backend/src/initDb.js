@@ -178,6 +178,19 @@ const initDatabase = async () => {
       console.log('✅ Added column students.phone');
     }
 
+    // 9️⃣ Ensure users table has phone column for teachers/staff
+    const [userPhoneCol] = await pool.query(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'phone'`
+    );
+    if (userPhoneCol.length === 0) {
+      await pool.query(`ALTER TABLE users ADD COLUMN phone VARCHAR(30) DEFAULT NULL AFTER email`);
+      console.log('✅ Added column users.phone');
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

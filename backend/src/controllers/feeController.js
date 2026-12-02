@@ -114,15 +114,17 @@ const recordFeePayment = async (req, res, next) => {
     // Send automated email receipt + individualized phone receipt if requested
     let whatsappQueue = [];
     if (notify_student) {
-      await sendFeeReceiptEmail({
-        school_id: schoolId,
-        to: fee.student_email,
-        studentName: fee.student_name,
-        amountPaid: newPaid,
-        amountDue,
-        balance: newBalance,
-        status: newStatus
-      });
+      if (fee.student_email && !fee.student_email.endsWith('.local')) {
+        await sendFeeReceiptEmail({
+          school_id: schoolId,
+          to: fee.student_email,
+          studentName: fee.student_name,
+          amountPaid: newPaid,
+          amountDue,
+          balance: newBalance,
+          status: newStatus
+        });
+      }
 
       whatsappQueue = await dispatchPhoneNotifications([
         {

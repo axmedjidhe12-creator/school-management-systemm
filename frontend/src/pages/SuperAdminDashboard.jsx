@@ -58,6 +58,7 @@ export const SuperAdminDashboard = () => {
   const [teacherForm, setTeacherForm] = useState({
     full_name: '',
     email: '',
+    phone: '',
     password: 'Password123!',
     subject: '',
     assigned_classes: '',
@@ -218,6 +219,7 @@ export const SuperAdminDashboard = () => {
     setTeacherForm({
       full_name: '',
       email: '',
+      phone: '',
       password: 'Password123!',
       subject: '',
       assigned_classes: '',
@@ -233,6 +235,7 @@ export const SuperAdminDashboard = () => {
     setTeacherForm({
       full_name: t.full_name || '',
       email: t.email || '',
+      phone: t.phone || '',
       password: '',
       subject: t.subject || '',
       assigned_classes: t.assigned_classes || '',
@@ -817,7 +820,7 @@ export const SuperAdminDashboard = () => {
                         <th style={{ width: '50px' }}>#</th>
                         <th>Student Name</th>
                         <th style={{ whiteSpace: 'nowrap' }}>Admission No</th>
-                        <th>Email</th>
+                        <th>Phone Number</th>
                         <th>Fee Status</th>
                         <th style={{ width: '150px' }}>Actions</th>
                       </tr>
@@ -834,13 +837,10 @@ export const SuperAdminDashboard = () => {
                           <tr key={s.student_id}>
                             <td style={{ color: 'var(--text-muted)' }}>{idx + 1}</td>
                             <td><strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong></td>
-                            <td style={{ whiteSpace: 'nowrap' }}>
-                          <strong>{s.admission_no}</strong>
-                          {s.phone && (
-                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{s.phone}</div>
-                          )}
-                        </td>
-                            <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
+                            <td style={{ fontSize: '0.86rem', whiteSpace: 'nowrap' }}>
+                              {s.phone || <em style={{ color: 'var(--text-muted)' }}>Not set</em>}
+                            </td>
                             <td>
                               <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
                                 {(s.fee_status || 'unpaid').toUpperCase()}
@@ -1068,7 +1068,7 @@ export const SuperAdminDashboard = () => {
                 <thead>
                   <tr>
                     <th>Teacher</th>
-                    <th>Email</th>
+                    <th>Phone Number</th>
                     <th>Subject(s)</th>
                     <th>Classes Taught</th>
                     <th>Form Master</th>
@@ -1103,10 +1103,10 @@ export const SuperAdminDashboard = () => {
                           </div>
                         </td>
                         <td
-                          title={t.email}
-                          style={{ fontSize: '0.86rem', maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          title={t.phone || t.email}
+                          style={{ fontSize: '0.86rem', maxWidth: '180px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                         >
-                          {t.email}
+                          {t.phone || <em style={{ color: 'var(--text-muted)' }}>Not set</em>}
                         </td>
                         <td
                           title={t.subject || ''}
@@ -1239,7 +1239,7 @@ export const SuperAdminDashboard = () => {
                     <th>Student</th>
                     <th style={{ whiteSpace: 'nowrap' }}>Admission No</th>
                     <th>Enrolled Class</th>
-                    <th>Email</th>
+                    <th>Phone Number</th>
                     <th>Fee Status</th>
                     <th style={{ width: '150px' }}>Actions</th>
                   </tr>
@@ -1257,14 +1257,11 @@ export const SuperAdminDashboard = () => {
                         <td>
                           <strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <strong>{s.admission_no}</strong>
-                          {s.phone && (
-                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{s.phone}</div>
-                          )}
-                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
                         <td>{s.class_name}</td>
-                        <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
+                        <td style={{ fontSize: '0.86rem', whiteSpace: 'nowrap' }}>
+                          {s.phone || <em style={{ color: 'var(--text-muted)' }}>Not set</em>}
+                        </td>
                         <td>
                           <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
                             {(s.fee_status || 'unpaid').toUpperCase()}
@@ -1797,16 +1794,28 @@ export const SuperAdminDashboard = () => {
                   required
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Email Address</label>
-                <input
-                  type="email"
-                  className="form-input"
-                  placeholder="teacher@school.edu"
-                  value={teacherForm.email}
-                  onChange={(e) => setTeacherForm({ ...teacherForm, email: e.target.value })}
-                  required
-                />
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">Phone Number (WhatsApp / SMS)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="+2519... or 09..."
+                    value={teacherForm.phone}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Email Address (Optional)</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="teacher@school.edu"
+                    value={teacherForm.email}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, email: e.target.value })}
+                  />
+                </div>
               </div>
 
               {!editingTeacherId ? (
@@ -2065,17 +2074,6 @@ export const SuperAdminDashboard = () => {
               </div>
               <div className="form-grid-2">
                 <div className="form-group">
-                  <label className="form-label">Email Address</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    placeholder="student@school.edu"
-                    value={studentForm.email}
-                    onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="form-group">
                   <label className="form-label">Student / Parent Phone (WhatsApp)</label>
                   <input
                     type="text"
@@ -2083,6 +2081,17 @@ export const SuperAdminDashboard = () => {
                     placeholder="+2519... or 09..."
                     value={studentForm.phone}
                     onChange={(e) => setStudentForm({ ...studentForm, phone: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Email Address (Optional)</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="student@school.edu"
+                    value={studentForm.email}
+                    onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
                   />
                 </div>
               </div>

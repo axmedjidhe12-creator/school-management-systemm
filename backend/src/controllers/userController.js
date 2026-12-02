@@ -8,13 +8,13 @@ const getTeachers = async (req, res, next) => {
     const schoolId = req.user.school_id;
 
     const [teachers] = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at,
+      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at,
               MIN(c.id) AS form_master_class_id,
               GROUP_CONCAT(DISTINCT c.class_name ORDER BY c.class_name SEPARATOR ', ') AS form_master_class_name
        FROM users u
        LEFT JOIN classes c ON c.teacher_id = u.id AND c.deleted_at IS NULL
        WHERE u.school_id = ? AND u.role = 'teacher' AND u.deleted_at IS NULL
-       GROUP BY u.id, u.full_name, u.email, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at
+       GROUP BY u.id, u.full_name, u.email, u.phone, u.role, u.avatar_url, u.subject, u.assigned_classes, u.teacher_code, u.created_at
        ORDER BY u.full_name ASC`,
       [schoolId]
     );
@@ -82,7 +82,7 @@ const generateUniqueTeacherCode = async (connection) => {
  * Shared single-teacher registration helper used by both createTeacher and bulkImportTeachers.
  */
 const registerSingleTeacher = async (connection, schoolId, payload) => {
-  const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = payload;
+  const { full_name, email, phone, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = payload;
 
   let finalTeacherCode = teacher_code ? String(teacher_code).trim() : '';
   if (finalTeacherCode) {
@@ -104,16 +104,22 @@ const registerSingleTeacher = async (connection, schoolId, payload) => {
     finalTeacherCode = await generateUniqueTeacherCode(connection);
   }
 
+  const formattedPhone = normalizePhone(phone || '') || null;
+  const resolvedEmail = email && String(email).trim()
+    ? String(email).trim().toLowerCase()
+    : `teacher_${finalTeacherCode}_${schoolId}@school.local`;
+
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
 
   const [result] = await connection.query(
-    `INSERT INTO users (school_id, full_name, email, password_hash, role, subject, assigned_classes, teacher_code, avatar_url)
-     VALUES (?, ?, ?, ?, 'teacher', ?, ?, ?, ?)`,
+    `INSERT INTO users (school_id, full_name, email, phone, password_hash, role, subject, assigned_classes, teacher_code, avatar_url)
+     VALUES (?, ?, ?, ?, ?, 'teacher', ?, ?, ?, ?)`,
     [
       schoolId,
       full_name.trim(),
-      email.trim().toLowerCase(),
+      resolvedEmail,
+      formattedPhone,
       passwordHash,
       subject ? String(subject).trim() : null,
       assigned_classes
@@ -143,16 +149,17 @@ const createTeacher = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
     const schoolId = req.user.school_id;
-    const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
+    const { full_name, email, phone, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
 
-    if (!full_name || !email || !password) {
-      return res.status(400).json({ success: false, message: 'Full name, email, and password are required.' });
+    if (!full_name || (!phone && !email) || !password) {
+      return res.status(400).json({ success: false, message: 'Full name, phone number (or email), and password are required.' });
     }
 
     await connection.beginTransaction();
     const { teacherId, teacherCode } = await registerSingleTeacher(connection, schoolId, {
       full_name,
       email,
+      phone,
       password,
       subject,
       assigned_classes,
@@ -200,12 +207,13 @@ const bulkImportTeachers = async (req, res, next) => {
       const row = teachers[i] || {};
       const rowNum = row.rowNumber || i + 1;
 
-      if (!row.full_name || !row.email) {
+      if (!row.full_name || (!row.phone && !row.email)) {
         failed.push({
           row: rowNum,
           full_name: row.full_name || '',
           email: row.email || '',
-          error: 'Missing required fields (full_name or email).'
+          phone: row.phone || '',
+          error: 'Missing required fields (full_name or phone/email).'
         });
         continue;
       }
@@ -220,7 +228,8 @@ const bulkImportTeachers = async (req, res, next) => {
           userId: teacherId,
           teacherCode,
           full_name: row.full_name.trim(),
-          email: row.email.trim().toLowerCase()
+          email: row.email ? row.email.trim().toLowerCase() : '',
+          phone: row.phone ? normalizePhone(row.phone) : ''
         });
       } catch (err) {
         await connection.rollback();
@@ -258,11 +267,13 @@ const updateTeacher = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const teacherId = req.params.id;
-    const { full_name, email, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
+    const { full_name, email, phone, password, subject, assigned_classes, form_master_class_id, avatar_url, teacher_code } = req.body;
 
-    if (!full_name || !email) {
-      return res.status(400).json({ success: false, message: 'Full name and email are required.' });
+    if (!full_name || (!phone && !email)) {
+      return res.status(400).json({ success: false, message: 'Full name and phone number (or email) are required.' });
     }
+
+    const formattedPhone = normalizePhone(phone || '') || null;
 
     if (password && String(password).trim().length < 6) {
       return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
@@ -293,11 +304,12 @@ const updateTeacher = async (req, res, next) => {
 
     await connection.query(
       `UPDATE users
-       SET full_name = ?, email = ?, subject = ?, assigned_classes = ?, teacher_code = COALESCE(?, teacher_code), password_hash = COALESCE(?, password_hash), avatar_url = COALESCE(?, avatar_url)
+       SET full_name = ?, email = COALESCE(NULLIF(?, ''), email), phone = ?, subject = ?, assigned_classes = ?, teacher_code = COALESCE(?, teacher_code), password_hash = COALESCE(?, password_hash), avatar_url = COALESCE(?, avatar_url)
        WHERE id = ? AND school_id = ? AND role = 'teacher' AND deleted_at IS NULL`,
       [
         full_name.trim(),
-        email.trim().toLowerCase(),
+        email ? email.trim().toLowerCase() : '',
+        formattedPhone,
         subject ? subject.trim() : null,
         assigned_classes ? (Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes.trim()) : null,
         cleanTeacherCode,
@@ -426,6 +438,10 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
 const enrollSingleStudent = async (connection, schoolId, payload) => {
   const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = payload;
   const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
+  const cleanAdm = String(admission_no || '').trim();
+  const resolvedEmail = email && String(email).trim()
+    ? String(email).trim().toLowerCase()
+    : `stu_${cleanAdm.toLowerCase().replace(/[^a-z0-9]/g, '')}_${schoolId}@student.local`;
 
   const resolved = await resolveAvailableSection(connection, schoolId, class_id);
 
@@ -433,9 +449,9 @@ const enrollSingleStudent = async (connection, schoolId, payload) => {
   const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
 
   const [userResult] = await connection.query(
-    `INSERT INTO users (school_id, full_name, email, password_hash, role, avatar_url)
-     VALUES (?, ?, ?, ?, 'student', ?)`,
-    [schoolId, full_name.trim(), email.trim().toLowerCase(), passwordHash, avatar_url || null]
+    `INSERT INTO users (school_id, full_name, email, phone, password_hash, role, avatar_url)
+     VALUES (?, ?, ?, ?, ?, 'student', ?)`,
+    [schoolId, full_name.trim(), resolvedEmail, formattedPhone, passwordHash, avatar_url || null]
   );
   const userId = userResult.insertId;
 
@@ -468,10 +484,10 @@ const createStudent = async (req, res, next) => {
     const schoolId = req.user.school_id;
     const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = req.body;
 
-    if (!full_name || !email || !password || !class_id || !admission_no) {
+    if (!full_name || !class_id || !admission_no) {
       return res.status(400).json({
         success: false,
-        message: 'Full name, email, password, class_id, and admission_no are required.'
+        message: 'Full name, class_id, and admission_no are required.'
       });
     }
 
@@ -532,19 +548,21 @@ const bulkImportStudents = async (req, res, next) => {
       const row = students[i] || {};
       const rowNum = row.rowNumber || i + 1;
 
-      if (!row.full_name || !row.email || !row.class_id || !row.admission_no) {
+      if (!row.full_name || !row.class_id || !row.admission_no) {
         failed.push({
           row: rowNum,
           full_name: row.full_name || '',
           email: row.email || '',
           admission_no: row.admission_no || '',
-          error: 'Missing required fields (full_name, email, class_id, or admission_no).'
+          error: 'Missing required fields (full_name, class_id, or admission_no).'
         });
         continue;
       }
 
-      const cleanEmail = String(row.email).trim().toLowerCase();
       const cleanAdmission = String(row.admission_no).trim();
+      const cleanEmail = row.email && String(row.email).trim()
+        ? String(row.email).trim().toLowerCase()
+        : `stu_${cleanAdmission.toLowerCase().replace(/[^a-z0-9]/g, '')}_${schoolId}@student.local`;
 
       try {
         // Check if student already exists in DB by email or admission_no -> skip cleanly to support resume
@@ -756,10 +774,10 @@ const updateStudent = async (req, res, next) => {
     const { full_name, email, class_id, admission_no, avatar_url, phone, parentPhone, parent_phone } = req.body;
     const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
 
-    if (!full_name || !email || !class_id || !admission_no) {
+    if (!full_name || !class_id || !admission_no) {
       return res.status(400).json({
         success: false,
-        message: 'Full name, email, class_id, and admission_no are required.'
+        message: 'Full name, class_id, and admission_no are required.'
       });
     }
 
@@ -781,9 +799,9 @@ const updateStudent = async (req, res, next) => {
     // Update users table
     await connection.query(
       `UPDATE users
-       SET full_name = ?, email = ?, avatar_url = COALESCE(?, avatar_url)
+       SET full_name = ?, email = COALESCE(NULLIF(?, ''), email), phone = ?, avatar_url = COALESCE(?, avatar_url)
        WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
-      [full_name.trim(), email.trim().toLowerCase(), avatar_url || null, userId, schoolId]
+      [full_name.trim(), email ? email.trim().toLowerCase() : '', formattedPhone, avatar_url || null, userId, schoolId]
     );
 
     // Update students table

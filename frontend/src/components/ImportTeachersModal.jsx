@@ -20,6 +20,7 @@ const normalizeRow = (rawRow) => {
   });
 
   const full_name = String(mapped.full_name || mapped.name || mapped.teacher || mapped.teacher_name || '').trim();
+  const phone = String(mapped.phone || mapped.phone_number || mapped.mobile || mapped.tel || '').trim();
   const email = String(mapped.email || mapped.teacher_email || '').trim().toLowerCase();
   const teacher_code = String(mapped.teacher_code || mapped.teacher_id || mapped.id_code || mapped.code || '').trim();
   const subject = String(mapped.subject || mapped.subjects || mapped.subjects_taught || mapped.subject_taught || '').trim();
@@ -29,6 +30,7 @@ const normalizeRow = (rawRow) => {
 
   return {
     full_name,
+    phone,
     email,
     teacher_code,
     subject,
@@ -89,6 +91,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   const templateRows = [
     {
       full_name: 'Abaan Ahmed',
+      phone: '+251911223344',
       email: 'abaan.ahmed@school.edu',
       subject: 'Biology',
       classes_taught: 'Grade 10-A, Grade 11-A',
@@ -97,7 +100,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
     },
     {
       full_name: 'Hodan Warsame',
-      email: 'hodan.warsame@school.edu',
+      phone: '0922334455',
+      email: '',
       subject: 'Mathematics, Physics',
       classes_taught: 'All Classes',
       form_master: '',
@@ -106,7 +110,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   ];
 
   const handleDownloadCSV = () => {
-    const headers = ['full_name', 'email', 'subject', 'classes_taught', 'form_master', 'password'];
+    const headers = ['full_name', 'phone', 'email', 'subject', 'classes_taught', 'form_master', 'password'];
     const csvLines = [
       headers.join(','),
       ...templateRows.map((r) => headers.map((h) => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))
@@ -169,14 +173,17 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
           const errors = [];
 
           if (!norm.full_name) errors.push('Missing full_name');
-          if (!norm.email) {
-            errors.push('Missing email');
-          } else if (!EMAIL_REGEX.test(norm.email)) {
-            errors.push('Invalid email');
-          } else if (existingEmails.has(norm.email)) {
-            errors.push('Email already registered');
-          } else if (seenEmails.has(norm.email)) {
-            errors.push('Duplicate email in file');
+          if (!norm.phone && !norm.email) {
+            errors.push('Missing phone (or email)');
+          }
+          if (norm.email) {
+            if (!EMAIL_REGEX.test(norm.email)) {
+              errors.push('Invalid email');
+            } else if (existingEmails.has(norm.email)) {
+              errors.push('Email already registered');
+            } else if (seenEmails.has(norm.email)) {
+              errors.push('Duplicate email in file');
+            }
           }
 
           let formMasterClass = null;
@@ -196,6 +203,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
           return {
             rowNumber,
             full_name: norm.full_name,
+            phone: norm.phone,
             email: norm.email,
             teacher_code: norm.teacher_code,
             subject: norm.subject,
@@ -233,7 +241,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
       const payload = validRows.map((r) => ({
         rowNumber: r.rowNumber,
         full_name: r.full_name,
-        email: r.email,
+        phone: r.phone || '',
+        email: r.email || '',
         teacher_code: r.teacher_code || undefined,
         subject: r.subject,
         assigned_classes: r.assigned_classes,
@@ -406,7 +415,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
                   <tr>
                     <th>Row</th>
                     <th>Teacher</th>
-                    <th>Email</th>
+                    <th>Phone Number</th>
                     <th>Subject(s)</th>
                     <th>Classes Taught</th>
                     <th>Form Master</th>
@@ -420,8 +429,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
                       <td style={{ whiteSpace: 'nowrap', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.full_name || ''}>
                         <strong>{row.full_name || '—'}</strong>
                       </td>
-                      <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.email || ''}>
-                        {row.email || '—'}
+                      <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.phone || row.email || ''}>
+                        {row.phone || row.email || '—'}
                       </td>
                       <td style={{ whiteSpace: 'nowrap', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.subject || ''}>
                         {row.subject || '—'}

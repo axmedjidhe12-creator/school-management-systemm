@@ -291,7 +291,7 @@ const recordBatchExams = async (req, res, next) => {
         try {
           for (const item of notificationsToSend) {
             const stu = stuMap.get(Number(item.studentId));
-            if (stu) {
+            if (stu && stu.email && !stu.email.endsWith('.local')) {
               await sendExamResultEmail({
                 school_id: schoolId,
                 to: stu.email,
