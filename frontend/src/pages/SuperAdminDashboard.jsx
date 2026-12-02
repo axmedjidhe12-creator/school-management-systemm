@@ -6,6 +6,7 @@ import { printTableReport } from '../utils/printTableReport';
 import ImportStudentsModal from '../components/ImportStudentsModal';
 import ImportTeachersModal from '../components/ImportTeachersModal';
 import ClassesTaughtCell from '../components/ClassesTaughtCell';
+import WhatsAppDispatchModal from '../components/WhatsAppDispatchModal';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
   Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
@@ -75,11 +76,13 @@ export const SuperAdminDashboard = () => {
     password: 'Password123!',
     class_id: '',
     admission_no: '',
+    phone: '',
     tuition_amount: 1500,
     avatar_url: ''
   });
 
   const [paymentModal, setPaymentModal] = useState({ show: false, fee: null, amount: '', notify: true });
+  const [waModal, setWaModal] = useState({ open: false, title: '', queue: [] });
   const [customEmail, setCustomEmail] = useState({ recipient_email: '', subject: '', message: '' });
 
 
@@ -273,6 +276,7 @@ export const SuperAdminDashboard = () => {
       password: 'Password123!',
       class_id: firstAvailable ? firstAvailable.id : '',
       admission_no: '',
+      phone: '',
       tuition_amount: 1500,
       avatar_url: ''
     });
@@ -287,6 +291,7 @@ export const SuperAdminDashboard = () => {
       password: '',
       class_id: s.class_id || '',
       admission_no: s.admission_no || '',
+      phone: s.phone || '',
       tuition_amount: 1500,
       avatar_url: s.avatar_url || ''
     });
@@ -390,7 +395,7 @@ export const SuperAdminDashboard = () => {
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     try {
-      await apiRequest(`/fees/${paymentModal.fee.id}/pay`, {
+      const res = await apiRequest(`/fees/${paymentModal.fee.id}/pay`, {
         method: 'POST',
         body: JSON.stringify({
           payment_amount: paymentModal.amount,
@@ -399,6 +404,13 @@ export const SuperAdminDashboard = () => {
       });
       setPaymentModal({ show: false, fee: null, amount: '', notify: true });
       showNotification('Tuition payment recorded successfully.');
+      if (Array.isArray(res.whatsappQueue) && res.whatsappQueue.length > 0) {
+        setWaModal({
+          open: true,
+          title: 'Fee Receipt — WhatsApp Dispatch',
+          queue: res.whatsappQueue
+        });
+      }
       loadData();
     } catch (err) {
       alert(err.message);
@@ -822,7 +834,12 @@ export const SuperAdminDashboard = () => {
                           <tr key={s.student_id}>
                             <td style={{ color: 'var(--text-muted)' }}>{idx + 1}</td>
                             <td><strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong></td>
-                            <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                          <strong>{s.admission_no}</strong>
+                          {s.phone && (
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{s.phone}</div>
+                          )}
+                        </td>
                             <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
                             <td>
                               <span className={`badge badge-${s.fee_status || 'unpaid'}`}>
@@ -1240,7 +1257,12 @@ export const SuperAdminDashboard = () => {
                         <td>
                           <strong style={{ whiteSpace: 'nowrap' }}>{s.full_name}</strong>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}><strong>{s.admission_no}</strong></td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <strong>{s.admission_no}</strong>
+                          {s.phone && (
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{s.phone}</div>
+                          )}
+                        </td>
                         <td>{s.class_name}</td>
                         <td style={{ fontSize: '0.86rem' }}>{s.email}</td>
                         <td>
@@ -2041,16 +2063,28 @@ export const SuperAdminDashboard = () => {
                   <p className="form-help">Section kasta wuxuu qaadaa ugu badnaan 40 arday; hadduu buuxsamo wuxuu si toos ah u gelayaa section-ka ku xiga.</p>
                 </div>
               </div>
-              <div className="form-group">
-                <label className="form-label">Email Address</label>
-                <input
-                  type="email"
-                  className="form-input"
-                  placeholder="student@school.edu"
-                  value={studentForm.email}
-                  onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
-                  required
-                />
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">Email Address</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    placeholder="student@school.edu"
+                    value={studentForm.email}
+                    onChange={(e) => setStudentForm({ ...studentForm, email: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Student / Parent Phone (WhatsApp)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="+2519... or 09..."
+                    value={studentForm.phone}
+                    onChange={(e) => setStudentForm({ ...studentForm, phone: e.target.value })}
+                  />
+                </div>
               </div>
 
               {!editingStudentId && (
@@ -2162,6 +2196,13 @@ export const SuperAdminDashboard = () => {
           if (res?.message) showNotification(res.message);
           await loadData();
         }}
+      />
+      {/* WHATSAPP DISPATCH QUEUE (FEE RECEIPTS) */}
+      <WhatsAppDispatchModal
+        isOpen={waModal.open}
+        onClose={() => setWaModal({ open: false, title: '', queue: [] })}
+        title={waModal.title}
+        queue={waModal.queue}
       />
     </div>
   );

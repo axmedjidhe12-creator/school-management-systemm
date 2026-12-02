@@ -1,5 +1,17 @@
 const pool = require('../config/db');
 const { sendExamResultEmail } = require('../utils/emailService');
+const { dispatchPhoneNotifications } = require('../utils/phoneService');
+
+const getLetterGrade = (pts) => {
+  const n = Number(pts);
+  if (Number.isNaN(n)) return '-';
+  if (n >= 90) return 'A+';
+  if (n >= 80) return 'A';
+  if (n >= 70) return 'B';
+  if (n >= 60) return 'C';
+  if (n >= 50) return 'D';
+  return 'F';
+};
 
 const hasNumericValue = (val) => val !== '' && val !== null && val !== undefined && !Number.isNaN(Number(val));
 const clampMark = (val, max) => Math.min(max, Math.max(0, Number(val)));
@@ -246,23 +258,44 @@ const recordBatchExams = async (req, res, next) => {
 
     await connection.commit();
 
-    // Async email notification dispatch if requested
+    // Build per-student WhatsApp/SMS queue + async email notification dispatch if requested
+    let whatsappQueue = [];
     if (notificationsToSend.length > 0) {
+      const studentIds = notificationsToSend.map((n) => n.studentId);
+      const [stuRows] = await pool.query(
+        `SELECT st.id AS student_id, st.admission_no, st.phone, u.full_name, u.email
+         FROM students st
+         JOIN users u ON u.id = st.user_id
+         WHERE st.id IN (?) AND st.school_id = ?`,
+        [studentIds, schoolId]
+      );
+      const stuMap = new Map(stuRows.map((r) => [Number(r.student_id), r]));
+
+      const phoneItems = [];
+      for (const item of notificationsToSend) {
+        const stu = stuMap.get(Number(item.studentId));
+        if (!stu) continue;
+        const letterGrade = getLetterGrade(item.points);
+        phoneItems.push({
+          student_id: stu.student_id,
+          student_name: stu.full_name,
+          admission_no: stu.admission_no,
+          phone: stu.phone,
+          message: `Natiijada Imtixaanka (${term.trim()} - ${effectiveSubject}): ${stu.full_name} (${stu.admission_no}) | Exam 1: ${item.exam1_marks ?? '-'}/20, Exam 2: ${item.exam2_marks ?? '-'}/20, Book Eval: ${item.book_evaluation ?? '-'}/10, Final: ${item.final_marks ?? '-'}/50 | Total: ${item.points}/100 (Grade: ${letterGrade})`
+        });
+      }
+
+      whatsappQueue = await dispatchPhoneNotifications(phoneItems);
+
       (async () => {
         try {
           for (const item of notificationsToSend) {
-            const [students] = await pool.query(
-              `SELECT u.full_name, u.email
-               FROM students st
-               JOIN users u ON u.id = st.user_id
-               WHERE st.id = ? AND st.school_id = ?`,
-              [item.studentId, schoolId]
-            );
-            if (students.length > 0) {
+            const stu = stuMap.get(Number(item.studentId));
+            if (stu) {
               await sendExamResultEmail({
                 school_id: schoolId,
-                to: students[0].email,
-                studentName: students[0].full_name,
+                to: stu.email,
+                studentName: stu.full_name,
                 subjectName: effectiveSubject,
                 points: item.points,
                 exam1_marks: item.exam1_marks,
@@ -283,7 +316,8 @@ const recordBatchExams = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: `Successfully saved ${processedCount} student grades.`,
-      count: processedCount
+      count: processedCount,
+      whatsappQueue
     });
   } catch (error) {
     await connection.rollback();

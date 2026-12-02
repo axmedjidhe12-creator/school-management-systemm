@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
+const { normalizePhone } = require('../utils/phoneService');
 
 // GET /api/users/teachers
 const getTeachers = async (req, res, next) => {
@@ -33,7 +34,7 @@ const getStudents = async (req, res, next) => {
     const { class_id } = req.query;
 
     let query = `
-      SELECT st.id AS student_id, st.admission_no, u.created_at,
+      SELECT st.id AS student_id, st.admission_no, st.phone, u.created_at,
              u.id AS user_id, u.full_name, u.email, u.avatar_url,
              c.id AS class_id, c.class_name,
              f.amount_due, f.amount_paid, f.status AS fee_status
@@ -423,7 +424,8 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
  * Enforces the 40-student cap per section and initializes the tuition fee record.
  */
 const enrollSingleStudent = async (connection, schoolId, payload) => {
-  const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url } = payload;
+  const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = payload;
+  const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
 
   const resolved = await resolveAvailableSection(connection, schoolId, class_id);
 
@@ -438,9 +440,9 @@ const enrollSingleStudent = async (connection, schoolId, payload) => {
   const userId = userResult.insertId;
 
   const [studentResult] = await connection.query(
-    `INSERT INTO students (school_id, user_id, class_id, admission_no)
-     VALUES (?, ?, ?, ?)`,
-    [schoolId, userId, resolved.classId, admission_no.trim()]
+    `INSERT INTO students (school_id, user_id, class_id, admission_no, phone)
+     VALUES (?, ?, ?, ?, ?)`,
+    [schoolId, userId, resolved.classId, admission_no.trim(), formattedPhone]
   );
   const studentId = studentResult.insertId;
 
@@ -464,7 +466,7 @@ const createStudent = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
     const schoolId = req.user.school_id;
-    const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url } = req.body;
+    const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = req.body;
 
     if (!full_name || !email || !password || !class_id || !admission_no) {
       return res.status(400).json({
@@ -481,7 +483,8 @@ const createStudent = async (req, res, next) => {
       class_id,
       admission_no,
       tuition_amount,
-      avatar_url
+      avatar_url,
+      phone: phone || parentPhone || parent_phone || ''
     });
     await connection.commit();
 
@@ -750,7 +753,8 @@ const updateStudent = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const studentId = req.params.id; // students.id
-    const { full_name, email, class_id, admission_no, avatar_url } = req.body;
+    const { full_name, email, class_id, admission_no, avatar_url, phone, parentPhone, parent_phone } = req.body;
+    const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
 
     if (!full_name || !email || !class_id || !admission_no) {
       return res.status(400).json({
@@ -785,9 +789,9 @@ const updateStudent = async (req, res, next) => {
     // Update students table
     await connection.query(
       `UPDATE students
-       SET class_id = ?, admission_no = ?
+       SET class_id = ?, admission_no = ?, phone = ?
        WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
-      [resolved.classId, admission_no.trim(), studentId, schoolId]
+      [resolved.classId, admission_no.trim(), formattedPhone, studentId, schoolId]
     );
 
     await connection.commit();

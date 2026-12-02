@@ -2,10 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printTableReport } from '../utils/printTableReport';
+import * as XLSX from '../utils/xlsx.mjs';
+import WhatsAppDispatchModal from '../components/WhatsAppDispatchModal';
 import {
   CheckSquare, Award, Users, Check, AlertCircle, Send, BookOpen,
   FileSpreadsheet, Table, Calculator, TrendingUp, Save, Search,
-  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock, Printer, ChevronDown
+  CheckCircle2, RefreshCw, Sparkles, Filter, Info, ArrowDown, Lock, Printer, ChevronDown,
+  Download, MessageCircle, X
 } from 'lucide-react';
 
 const EXAM_COMPONENTS = [
@@ -58,6 +61,8 @@ export const TeacherDashboard = () => {
   const [savingBatch, setSavingBatch] = useState(false);
   const [excelViewMode, setExcelViewMode] = useState('spreadsheet'); // 'spreadsheet' | 'history'
   const [showClassPicker, setShowClassPicker] = useState(false);
+  const [waModal, setWaModal] = useState({ open: false, title: '', queue: [] });
+  const [homeworkModal, setHomeworkModal] = useState({ open: false, title: '', details: '' });
 
   const scoreInputRefs = useRef({});
   const classPickerRef = useRef(null);
@@ -286,6 +291,13 @@ export const TeacherDashboard = () => {
       });
 
       showNotification(res.message || 'Dhammaan dhibcaha ardayda si guul leh ayaa loo kaydiyay!');
+      if (Array.isArray(res.whatsappQueue) && res.whatsappQueue.length > 0) {
+        setWaModal({
+          open: true,
+          title: 'Exam Results — Individual WhatsApp Dispatch',
+          queue: res.whatsappQueue
+        });
+      }
       loadClassStudents();
     } catch (err) {
       alert(err.message);
@@ -309,9 +321,106 @@ export const TeacherDashboard = () => {
       });
 
       showNotification(res.message || 'Daily attendance recorded successfully.');
+      if (Array.isArray(res.whatsappQueue) && res.whatsappQueue.length > 0) {
+        setWaModal({
+          open: true,
+          title: 'Absence Alerts — Individual WhatsApp Dispatch',
+          queue: res.whatsappQueue
+        });
+      }
     } catch (err) {
       alert(err.message);
     }
+  };
+
+  // Individualized Homework Alert per student
+  const handleSendHomeworkAlerts = (e) => {
+    e.preventDefault();
+    if (!homeworkModal.title.trim()) return;
+    const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Class';
+    const queue = students.map((s) => {
+      const cleaned = String(s.phone || '').replace(/[\s\-().]/g, '').trim();
+      const normalized = cleaned.startsWith('09') || cleaned.startsWith('07')
+        ? `+251${cleaned.slice(1)}`
+        : cleaned.startsWith('251')
+          ? `+${cleaned}`
+          : cleaned;
+      const digits = normalized.replace(/\D/g, '');
+      const msg = `Shaqo Guri (Homework - ${spreadsheetSubject} | ${selectedClassName}): Ardayga ${s.full_name} (${s.admission_no}), ${homeworkModal.title.trim()}${homeworkModal.details.trim() ? ' — ' + homeworkModal.details.trim() : ''}.`;
+      return {
+        student_id: s.student_id,
+        student_name: s.full_name,
+        admission_no: s.admission_no,
+        phone: normalized,
+        message: msg,
+        wa_link: digits.length >= 8 ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}` : null,
+        status: digits.length >= 8 ? 'pending' : 'no_phone'
+      };
+    });
+    setHomeworkModal({ open: false, title: '', details: '' });
+    setWaModal({
+      open: true,
+      title: `Homework Alert (${selectedClassName}) — One-by-One WhatsApp`,
+      queue
+    });
+  };
+
+  // Full Export (.xlsx) of Grade Sheet with metadata, summary stats, and all student rows
+  const handleExportFullExcel = () => {
+    const selectedClassName = classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Class';
+    const exportTime = new Date().toLocaleString();
+
+    const aoa = [
+      ['SOMclass — Official Class Grade Sheet'],
+      ['School / System', user?.school_name || 'SOMclass', 'Export Date / Time', exportTime],
+      ['Teacher Name', user?.full_name || 'Teacher', 'Subject', spreadsheetSubject],
+      ['Class / Section', selectedClassName, 'Term', spreadsheetTerm],
+      [],
+      ['Class Summary Stats'],
+      ['Wadarta Ardayda', students.length, 'La Xareeyay', `${totalGraded} / ${students.length}`, 'Celceliska Fasalka', `${averageScore}%`, 'Dhibcaha Sare', highestScore, 'Boqolkiiba Gudbay', `${passRate}%`],
+      [],
+      ['#', 'Student Name', 'Admission No / ID', 'Phone / Parent Phone', 'Exam 1 / 20', 'Exam 2 / 20', 'Book Eval / 10', 'Final / 50', 'Total / 100', 'Grade', 'Remarks (Faallo)']
+    ];
+
+    students.forEach((s, idx) => {
+      const d = spreadsheetScores[s.student_id] || emptyScoreRow();
+      const tot = computeRowTotal(d);
+      const g = getGradeInfo(tot);
+      aoa.push([
+        idx + 1,
+        s.full_name || '',
+        s.admission_no || '',
+        s.phone || '',
+        d.exam1_marks !== '' ? Number(d.exam1_marks) : '',
+        d.exam2_marks !== '' ? Number(d.exam2_marks) : '',
+        d.book_evaluation !== '' ? Number(d.book_evaluation) : '',
+        d.final_marks !== '' ? Number(d.final_marks) : '',
+        tot !== '' ? Number(tot) : '',
+        g.grade,
+        d.remarks || ''
+      ]);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [
+      { wch: 5 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 14 },
+      { wch: 11 },
+      { wch: 12 },
+      { wch: 9 },
+      { wch: 28 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Grade Sheet');
+
+    const safePart = (v) => String(v || '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const fileName = `SOMclass_${safePart(selectedClassName)}_${safePart(spreadsheetSubject)}_${safePart(spreadsheetTerm)}.xlsx`;
+    XLSX.writeFile(wb, fileName);
   };
 
   // Filter students based on search
@@ -372,11 +481,21 @@ export const TeacherDashboard = () => {
             </span>
           </div>
 
-          {user?.subject && (
-            <div style={{ fontSize: '0.88rem', background: '#eff6ff', padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
-              Maadadaada: <strong style={{ color: 'var(--primary)' }}>{user.subject}</strong>
-            </div>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {user?.subject && (
+              <div style={{ fontSize: '0.88rem', background: '#eff6ff', padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
+                Maadadaada: <strong style={{ color: 'var(--primary)' }}>{user.subject}</strong>
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => setHomeworkModal({ open: true, title: '', details: '' })}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', borderColor: '#86efac', color: '#15803d', background: '#f0fdf4' }}
+            >
+              <MessageCircle size={14} /> Homework Alert
+            </button>
+          </div>
         </div>
       </div>
 
@@ -535,6 +654,14 @@ export const TeacherDashboard = () => {
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
                   <Printer size={14} /> Print Sheet
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline"
+                  onClick={handleExportFullExcel}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0, borderColor: '#86efac', color: '#15803d', background: '#f0fdf4' }}
+                >
+                  <Download size={14} /> Full Export (.xlsx)
                 </button>
                 <button
                   type="button"
@@ -1128,6 +1255,60 @@ export const TeacherDashboard = () => {
           </div>
         </div>
       )}
+
+      {/* HOMEWORK ALERT MODAL */}
+      {homeworkModal.open && (
+        <div className="modal-overlay" onClick={() => setHomeworkModal({ open: false, title: '', details: '' })}>
+          <div className="modal-box" style={{ maxWidth: '460px', width: '94%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <MessageCircle size={18} color="#16a34a" />
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>Send Homework Alert (WhatsApp)</h3>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setHomeworkModal({ open: false, title: '', details: '' })}>
+                <X size={15} />
+              </button>
+            </div>
+            <form onSubmit={handleSendHomeworkAlerts}>
+              <div className="form-group">
+                <label className="form-label">Homework Title / Topic</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Chapter 4 Exercise 1-10 (Due Tomorrow)"
+                  value={homeworkModal.title}
+                  onChange={(e) => setHomeworkModal((p) => ({ ...p, title: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Extra Notes (Optional)</label>
+                <textarea
+                  className="form-input"
+                  rows={3}
+                  placeholder="Page numbers or instructions..."
+                  value={homeworkModal.details}
+                  onChange={(e) => setHomeworkModal((p) => ({ ...p, details: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setHomeworkModal({ open: false, title: '', details: '' })}>Cancel</button>
+                <button type="submit" className="btn btn-primary" style={{ background: '#16a34a', borderColor: '#15803d' }}>
+                  Prepare Per-Student Queue ({students.length})
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ONE-BY-ONE WHATSAPP DISPATCH QUEUE */}
+      <WhatsAppDispatchModal
+        isOpen={waModal.open}
+        onClose={() => setWaModal({ open: false, title: '', queue: [] })}
+        title={waModal.title}
+        queue={waModal.queue}
+      />
     </div>
   );
 };

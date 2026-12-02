@@ -165,6 +165,19 @@ const initDatabase = async () => {
       nextCode++;
     }
 
+    // 8️⃣ Ensure students table has per-student phone / parentPhone column
+    const [studentPhoneCol] = await pool.query(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'students'
+         AND COLUMN_NAME = 'phone'`
+    );
+    if (studentPhoneCol.length === 0) {
+      await pool.query(`ALTER TABLE students ADD COLUMN phone VARCHAR(30) DEFAULT NULL AFTER admission_no`);
+      console.log('✅ Added column students.phone');
+    }
+
     console.log('✅ DB auto‑init complete.');
   } catch (err) {
     console.error('❌ DB auto‑init failed:', err.message);

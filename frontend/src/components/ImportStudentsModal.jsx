@@ -21,6 +21,7 @@ const normalizeRow = (rawRow) => {
   const full_name = String(mapped.full_name || mapped.name || mapped.student_name || '').trim();
   const email = String(mapped.email || mapped.student_email || '').trim().toLowerCase();
   const admission_no = String(mapped.admission_no || mapped.admission_number || mapped.student_id || mapped.id || '').trim();
+  const phone = String(mapped.phone || mapped.parent_phone || mapped.parentphone || mapped.mobile || '').trim();
   const grade = String(mapped.grade || '').trim();
   const section = String(mapped.section || '').trim();
   const classText = String(mapped.class || mapped.class_name || mapped.enrolled_class || '').trim();
@@ -31,6 +32,7 @@ const normalizeRow = (rawRow) => {
     full_name,
     email,
     admission_no,
+    phone,
     grade,
     section,
     classText,
@@ -107,6 +109,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
       full_name: 'Amina Hassan Ali',
       email: 'amina.hassan@student.edu',
       admission_no: 'STU-2026-101',
+      phone: '+251911223344',
       grade: 'Grade 10',
       section: 'A',
       tuition_amount: 1500,
@@ -116,6 +119,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
       full_name: 'Omar Farah Warsame',
       email: 'omar.farah@student.edu',
       admission_no: 'STU-2026-102',
+      phone: '0922334455',
       grade: 'Grade 10',
       section: 'B',
       tuition_amount: 1500,
@@ -124,7 +128,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   ];
 
   const handleDownloadCSV = () => {
-    const headers = ['full_name', 'email', 'admission_no', 'grade', 'section', 'tuition_amount', 'password'];
+    const headers = ['full_name', 'email', 'admission_no', 'phone', 'grade', 'section', 'tuition_amount', 'password'];
     const csvLines = [
       headers.join(','),
       ...templateRows.map((r) => headers.map((h) => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))
@@ -254,6 +258,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             full_name: norm.full_name,
             email: norm.email,
             admission_no: norm.admission_no,
+            phone: norm.phone,
             classDisplay: matchedClass
               ? matchedClass.class_name
               : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
@@ -298,6 +303,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           full_name: r.full_name,
           email: r.email,
           admission_no: r.admission_no,
+          phone: r.phone || '',
           class_id: r.class_id,
           tuition_amount: r.tuition_amount,
           password: r.password

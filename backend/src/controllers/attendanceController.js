@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { sendAbsenceAlertEmail } = require('../utils/emailService');
+const { dispatchPhoneNotifications } = require('../utils/phoneService');
 
 // GET /api/attendance
 const getAttendance = async (req, res, next) => {
@@ -88,10 +89,11 @@ const recordBatchAttendance = async (req, res, next) => {
 
     await connection.commit();
 
-    // Trigger Automated SendGrid Absence Alerts asynchronously
+    // Trigger Automated SendGrid Absence Alerts asynchronously + build per-student WhatsApp queue
+    let whatsappQueue = [];
     if (absentStudentsToAlert.length > 0) {
       const [absentUsers] = await pool.query(
-        `SELECT u.full_name, u.email
+        `SELECT st.id AS student_id, st.admission_no, st.phone, u.full_name, u.email
          FROM students st
          JOIN users u ON u.id = st.user_id
          WHERE st.id IN (?) AND st.school_id = ?`,
@@ -106,11 +108,22 @@ const recordBatchAttendance = async (req, res, next) => {
           date
         }).catch(err => console.error('Absence email error:', err.message));
       }
+
+      whatsappQueue = await dispatchPhoneNotifications(
+        absentUsers.map((student) => ({
+          student_id: student.student_id,
+          student_name: student.full_name,
+          admission_no: student.admission_no,
+          phone: student.phone,
+          message: `Ogeysiis Maqnaansho: Ardayga ${student.full_name} (${student.admission_no}) maanta oo ah ${date} wuu ka maqnaa iskuulka.`
+        }))
+      );
     }
 
     res.json({
       success: true,
-      message: `Recorded attendance for ${records.length} students on ${date}. Automated absence alerts triggered for ${absentStudentsToAlert.length} students.`
+      message: `Recorded attendance for ${records.length} students on ${date}. Automated absence alerts triggered for ${absentStudentsToAlert.length} students.`,
+      whatsappQueue
     });
   } catch (error) {
     await connection.rollback();

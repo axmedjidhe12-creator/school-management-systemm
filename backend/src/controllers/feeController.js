@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { sendFeeReceiptEmail } = require('../utils/emailService');
+const { dispatchPhoneNotifications } = require('../utils/phoneService');
 
 // GET /api/fees
 const getFees = async (req, res, next) => {
@@ -78,7 +79,8 @@ const recordFeePayment = async (req, res, next) => {
     }
 
     const [feeRecords] = await pool.query(
-      `SELECT f.*, u.full_name AS student_name, u.email AS student_email
+      `SELECT f.*, u.full_name AS student_name, u.email AS student_email,
+              st.phone AS student_phone, st.admission_no
        FROM fees f
        JOIN students st ON st.id = f.student_id
        JOIN users u ON u.id = st.user_id
@@ -109,7 +111,8 @@ const recordFeePayment = async (req, res, next) => {
       [newPaid, newStatus, feeId, schoolId]
     );
 
-    // Send automated email receipt if requested
+    // Send automated email receipt + individualized phone receipt if requested
+    let whatsappQueue = [];
     if (notify_student) {
       await sendFeeReceiptEmail({
         school_id: schoolId,
@@ -120,6 +123,16 @@ const recordFeePayment = async (req, res, next) => {
         balance: newBalance,
         status: newStatus
       });
+
+      whatsappQueue = await dispatchPhoneNotifications([
+        {
+          student_id: fee.student_id,
+          student_name: fee.student_name,
+          admission_no: fee.admission_no,
+          phone: fee.student_phone,
+          message: `Rasiidka Lacag Bixinta: Ardayga ${fee.student_name} (${fee.admission_no}) waxaa laga qabtay ${Number(payment_amount).toFixed(2)} Birr. Wadarta la bixiyay: ${newPaid.toFixed(2)} Birr, Haraaga: ${newBalance.toFixed(2)} Birr (${newStatus.toUpperCase()}).`
+        }
+      ]);
     }
 
     res.json({
@@ -131,7 +144,8 @@ const recordFeePayment = async (req, res, next) => {
         amount_paid: newPaid,
         balance: newBalance,
         status: newStatus
-      }
+      },
+      whatsappQueue
     });
   } catch (error) {
     next(error);
