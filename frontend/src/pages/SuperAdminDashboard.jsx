@@ -84,6 +84,7 @@ export const SuperAdminDashboard = () => {
 
   const [paymentModal, setPaymentModal] = useState({ show: false, fee: null, amount: '', notify: true });
   const [waModal, setWaModal] = useState({ open: false, title: '', queue: [] });
+  const [restoringKey, setRestoringKey] = useState(null);
   const [customEmail, setCustomEmail] = useState({ recipient_email: '', subject: '', message: '' });
 
 
@@ -380,15 +381,66 @@ export const SuperAdminDashboard = () => {
   };
 
   const handleRestore = async (type, id) => {
+    const key = `${type}_${id}`;
+    setRestoringKey(key);
     try {
       await apiRequest('/users/restore', {
         method: 'POST',
         body: JSON.stringify({ type, id })
       });
-      showNotification(`Record restored successfully.`);
-      loadData();
+
+      if (type === 'user') {
+        const restored = trash.users.find((u) => Number(u.id) === Number(id));
+        setTrash((prev) => ({
+          ...prev,
+          users: prev.users.filter((u) => Number(u.id) !== Number(id))
+        }));
+        if (restored?.role === 'teacher') {
+          setStats((prev) => prev ? { ...prev, total_teachers: Number(prev.total_teachers || 0) + 1 } : prev);
+        } else if (restored?.role === 'student') {
+          setStats((prev) => prev ? { ...prev, total_students: Number(prev.total_students || 0) + 1 } : prev);
+        }
+      } else if (type === 'class') {
+        setTrash((prev) => ({
+          ...prev,
+          classes: prev.classes.filter((c) => Number(c.id) !== Number(id))
+        }));
+        setStats((prev) => prev ? { ...prev, total_classes: Number(prev.total_classes || 0) + 1 } : prev);
+      }
+
+      showNotification(`Record restored instantly.`);
     } catch (err) {
       alert(err.message);
+    } finally {
+      setRestoringKey(null);
+    }
+  };
+
+  const handleRestoreAllUsers = async () => {
+    if (trash.users.length === 0) return;
+    setRestoringKey('all_users');
+    try {
+      const res = await apiRequest('/users/restore-all', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'users' })
+      });
+      const restoredTeachers = trash.users.filter((u) => u.role === 'teacher').length;
+      const restoredStudents = trash.users.filter((u) => u.role === 'student').length;
+      setTrash((prev) => ({ ...prev, users: [] }));
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              total_teachers: Number(prev.total_teachers || 0) + restoredTeachers,
+              total_students: Number(prev.total_students || 0) + restoredStudents
+            }
+          : prev
+      );
+      showNotification(res.message || 'All deleted users restored.');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setRestoringKey(null);
     }
   };
 
@@ -1667,13 +1719,25 @@ export const SuperAdminDashboard = () => {
             </div>
           </div>
 
-          <h4 style={{ margin: '16px 0 8px 0', fontSize: '0.95rem' }}>Deleted Users ({trash.users.length})</h4>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '16px 0 8px 0', gap: '10px', flexWrap: 'wrap' }}>
+            <h4 style={{ margin: 0, fontSize: '0.95rem' }}>Deleted Users ({trash.users.length})</h4>
+            {trash.users.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={restoringKey === 'all_users'}
+                onClick={handleRestoreAllUsers}
+              >
+                <RotateCcw size={13} /> {restoringKey === 'all_users' ? 'Restoring All...' : `Restore All (${trash.users.length})`}
+              </button>
+            )}
+          </div>
           <div className="table-responsive" style={{ marginBottom: '24px' }}>
             <table>
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Email</th>
+                  <th>Phone / Email</th>
                   <th>Role</th>
                   <th>Deleted At</th>
                   <th>Action</th>
@@ -1686,12 +1750,16 @@ export const SuperAdminDashboard = () => {
                   trash.users.map((u) => (
                     <tr key={u.id}>
                       <td><strong>{u.full_name}</strong></td>
-                      <td>{u.email}</td>
+                      <td>{u.phone || u.email}</td>
                       <td><span className={`role-pill role-${u.role}`}>{u.role}</span></td>
                       <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{new Date(u.deleted_at).toLocaleString()}</td>
                       <td>
-                        <button className="btn btn-outline btn-sm" onClick={() => handleRestore('user', u.id)}>
-                          <RotateCcw size={13} /> Restore
+                        <button
+                          className="btn btn-outline btn-sm"
+                          disabled={restoringKey === `user_${u.id}` || restoringKey === 'all_users'}
+                          onClick={() => handleRestore('user', u.id)}
+                        >
+                          <RotateCcw size={13} /> {restoringKey === `user_${u.id}` ? 'Restoring...' : 'Restore'}
                         </button>
                       </td>
                     </tr>

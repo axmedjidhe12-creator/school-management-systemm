@@ -20,7 +20,7 @@ const normalizeRow = (rawRow) => {
   });
 
   const full_name = String(mapped.full_name || mapped.name || mapped.teacher || mapped.teacher_name || '').trim();
-  const phone = String(mapped.phone || mapped.phone_number || mapped.mobile || mapped.tel || '').trim();
+  const phone = String(mapped.phone_number || mapped.phone || mapped.mobile || mapped.tel || '').trim();
   const email = String(mapped.email || mapped.teacher_email || '').trim().toLowerCase();
   const teacher_code = String(mapped.teacher_code || mapped.teacher_id || mapped.id_code || mapped.code || '').trim();
   const subject = String(mapped.subject || mapped.subjects || mapped.subjects_taught || mapped.subject_taught || '').trim();
@@ -91,8 +91,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   const templateRows = [
     {
       full_name: 'Abaan Ahmed',
-      phone: '+251911223344',
-      email: 'abaan.ahmed@school.edu',
+      phone_number: '+251911223344',
+      teacher_code: '1001',
       subject: 'Biology',
       classes_taught: 'Grade 10-A, Grade 11-A',
       form_master: 'Grade 10-A',
@@ -100,8 +100,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
     },
     {
       full_name: 'Hodan Warsame',
-      phone: '0922334455',
-      email: '',
+      phone_number: '0922334455',
+      teacher_code: '',
       subject: 'Mathematics, Physics',
       classes_taught: 'All Classes',
       form_master: '',
@@ -110,7 +110,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   ];
 
   const handleDownloadCSV = () => {
-    const headers = ['full_name', 'phone', 'email', 'subject', 'classes_taught', 'form_master', 'password'];
+    const headers = ['full_name', 'phone_number', 'teacher_code', 'subject', 'classes_taught', 'form_master', 'password'];
     const csvLines = [
       headers.join(','),
       ...templateRows.map((r) => headers.map((h) => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))
@@ -164,26 +164,34 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
           return;
         }
 
-        const existingEmails = new Set((existingTeachers || []).map((t) => String(t.email || '').toLowerCase()));
-        const seenEmails = new Set();
+        const byCode = new Map();
+        const byName = new Map();
+        const byEmail = new Map();
+
+        (existingTeachers || []).forEach((t) => {
+          if (t.teacher_code) byCode.set(String(t.teacher_code).trim(), t);
+          if (t.full_name) byName.set(String(t.full_name).trim().toLowerCase(), t);
+          if (t.email && !String(t.email).endsWith('.local')) byEmail.set(String(t.email).trim().toLowerCase(), t);
+        });
 
         const validated = rawRows.map((raw, idx) => {
           const rowNumber = idx + 2;
           const norm = normalizeRow(raw);
           const errors = [];
 
-          if (!norm.full_name) errors.push('Missing full_name');
-          if (!norm.phone && !norm.email) {
-            errors.push('Missing phone (or email)');
+          // Match existing teacher by 4-digit Teacher ID first, then fallback to Full Name, then Email
+          const existingTeacher =
+            (norm.teacher_code && byCode.get(norm.teacher_code)) ||
+            (norm.full_name && byName.get(norm.full_name.toLowerCase())) ||
+            (norm.email && byEmail.get(norm.email)) ||
+            null;
+
+          if (!norm.full_name && !existingTeacher) errors.push('Missing full_name');
+          if (!existingTeacher && !norm.phone && !norm.email) {
+            errors.push('Missing phone_number');
           }
-          if (norm.email) {
-            if (!EMAIL_REGEX.test(norm.email)) {
-              errors.push('Invalid email');
-            } else if (existingEmails.has(norm.email)) {
-              errors.push('Email already registered');
-            } else if (seenEmails.has(norm.email)) {
-              errors.push('Duplicate email in file');
-            }
+          if (norm.email && !EMAIL_REGEX.test(norm.email)) {
+            errors.push('Invalid email');
           }
 
           let formMasterClass = null;
@@ -198,25 +206,25 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
             errors.push('Teacher code must be 4 digits');
           }
 
-          if (norm.email) seenEmails.add(norm.email);
+          const status = errors.length > 0 ? 'error' : existingTeacher ? 'update' : 'new';
 
           return {
             rowNumber,
-            full_name: norm.full_name,
-            phone: norm.phone,
-            email: norm.email,
-            teacher_code: norm.teacher_code,
-            subject: norm.subject,
-            assigned_classes: norm.assigned_classes,
+            full_name: norm.full_name || existingTeacher?.full_name || '',
+            phone: norm.phone || existingTeacher?.phone || '',
+            email: norm.email || existingTeacher?.email || '',
+            teacher_code: norm.teacher_code || existingTeacher?.teacher_code || '',
+            subject: norm.subject || existingTeacher?.subject || '',
+            assigned_classes: norm.assigned_classes || existingTeacher?.assigned_classes || '',
             formMasterDisplay: formMasterClass
               ? formMasterClass.class_name
               : norm.formMasterText && norm.formMasterText.toLowerCase() !== 'none'
                 ? norm.formMasterText
-                : 'None',
+                : existingTeacher?.form_master_class_name || 'None',
             form_master_class_id: formMasterClass ? formMasterClass.id : '',
             password: norm.password,
             errors,
-            isValid: errors.length === 0
+            status
           };
         });
 
@@ -230,15 +238,17 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
     e.target.value = '';
   };
 
-  const validRows = parsedRows.filter((r) => r.isValid);
-  const invalidRows = parsedRows.filter((r) => !r.isValid);
+  const actionableRows = parsedRows.filter((r) => r.status === 'new' || r.status === 'update');
+  const newRows = parsedRows.filter((r) => r.status === 'new');
+  const updateRows = parsedRows.filter((r) => r.status === 'update');
+  const errorRows = parsedRows.filter((r) => r.status === 'error');
 
   const handleImportValid = async () => {
-    if (validRows.length === 0) return;
+    if (actionableRows.length === 0) return;
     setImporting(true);
     setParseError('');
     try {
-      const payload = validRows.map((r) => ({
+      const payload = actionableRows.map((r) => ({
         rowNumber: r.rowNumber,
         full_name: r.full_name,
         phone: r.phone || '',
@@ -297,7 +307,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
           <div>
             <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>1. Download Sample Template</div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Columns: <code>full_name</code>, <code>email</code>, <code>subject</code>, <code>classes_taught</code>, <code>form_master</code>, <code>password</code>
+              Columns: <code>full_name</code>, <code>phone_number</code>, <code>teacher_code</code>, <code>subject</code>, <code>classes_taught</code>, <code>form_master</code>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -373,14 +383,23 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
               marginBottom: '14px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '6px' }}>
               <CheckCircle size={17} />
               <span>{importResult.message}</span>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.82rem' }}>
+              <span className="badge badge-paid">Added: {importResult.importedCount || 0}</span>
+              <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                Updated: {importResult.updatedCount || 0}
+              </span>
+              {importResult.failedCount > 0 && (
+                <span className="badge badge-unpaid">Errors: {importResult.failedCount}</span>
+              )}
             </div>
             {importResult.failed && importResult.failed.length > 0 && (
               <div style={{ marginTop: '8px', color: 'var(--danger)', fontSize: '0.82rem' }}>
                 {importResult.failed.map((f, idx) => (
-                  <div key={idx}>Row {f.row} ({f.full_name || f.email}): {f.error}</div>
+                  <div key={idx}>Row {f.row} ({f.full_name || f.phone}): {f.error}</div>
                 ))}
               </div>
             )}
@@ -391,16 +410,19 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
         {parsedRows.length > 0 && !importResult && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '0.86rem' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.86rem' }}>
                 <span className="badge" style={{ background: '#f1f5f9', color: 'var(--text-main)' }}>
                   Total: {parsedRows.length}
                 </span>
                 <span className="badge badge-paid">
-                  Valid: {validRows.length}
+                  Create New: {newRows.length}
                 </span>
-                {invalidRows.length > 0 && (
+                <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                  Update Existing: {updateRows.length}
+                </span>
+                {errorRows.length > 0 && (
                   <span className="badge badge-unpaid">
-                    Errors (will be skipped): {invalidRows.length}
+                    Errors: {errorRows.length}
                   </span>
                 )}
               </div>
@@ -424,10 +446,23 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
                 </thead>
                 <tbody>
                   {parsedRows.map((row) => (
-                    <tr key={row.rowNumber} style={{ background: row.isValid ? 'transparent' : '#fef2f2' }}>
+                    <tr
+                      key={row.rowNumber}
+                      style={{
+                        background:
+                          row.status === 'error'
+                            ? '#fef2f2'
+                            : row.status === 'update'
+                              ? '#fffbeb'
+                              : 'transparent'
+                      }}
+                    >
                       <td style={{ whiteSpace: 'nowrap' }}>{row.rowNumber}</td>
                       <td style={{ whiteSpace: 'nowrap', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.full_name || ''}>
                         <strong>{row.full_name || '—'}</strong>
+                        {row.teacher_code && (
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>ID: {row.teacher_code}</div>
+                        )}
                       </td>
                       <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.phone || row.email || ''}>
                         {row.phone || row.email || '—'}
@@ -442,9 +477,13 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
                         {row.formMasterDisplay}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        {row.isValid ? (
-                          <span className="badge badge-paid">Valid</span>
-                        ) : (
+                        {row.status === 'new' && <span className="badge badge-paid">Create New</span>}
+                        {row.status === 'update' && (
+                          <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                            Update Existing
+                          </span>
+                        )}
+                        {row.status === 'error' && (
                           <span style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: 600 }}>
                             {row.errors.join(', ')}
                           </span>
@@ -467,11 +506,11 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
               type="button"
               className="btn btn-primary"
               onClick={handleImportValid}
-              disabled={importing || validRows.length === 0}
+              disabled={importing || actionableRows.length === 0}
             >
               {importing
                 ? 'Importing...'
-                : `Import ${validRows.length} Valid Teacher${validRows.length === 1 ? '' : 's'}`}
+                : `Save ${actionableRows.length} Teacher${actionableRows.length === 1 ? '' : 's'}`}
             </button>
           )}
         </div>

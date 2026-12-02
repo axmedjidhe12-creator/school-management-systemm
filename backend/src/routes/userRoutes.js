@@ -11,7 +11,8 @@ const {
   updateStudent,
   deleteUser,
   getTrashRecords,
-  restoreRecord
+  restoreRecord,
+  restoreAllRecords
 } = require('../controllers/userController');
 const { verifyToken, requireRole } = require('../middleware/auth');
 
@@ -33,5 +34,6 @@ router.delete('/:id', requireRole('super_admin'), deleteUser);
 // Soft delete restoration
 router.get('/trash', requireRole('super_admin'), getTrashRecords);
 router.post('/restore', requireRole('super_admin'), restoreRecord);
+router.post('/restore-all', requireRole('super_admin'), restoreAllRecords);
 
 module.exports = router;

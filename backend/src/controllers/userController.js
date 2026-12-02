@@ -186,7 +186,7 @@ const createTeacher = async (req, res, next) => {
   }
 };
 
-// POST /api/users/teachers/bulk (Super Admin - Bulk CSV/Excel Import)
+// POST /api/users/teachers/bulk (Super Admin - Bulk CSV/Excel Import with Upsert)
 const bulkImportTeachers = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
@@ -201,24 +201,113 @@ const bulkImportTeachers = async (req, res, next) => {
     }
 
     const imported = [];
+    const updated = [];
     const failed = [];
 
     for (let i = 0; i < teachers.length; i++) {
       const row = teachers[i] || {};
       const rowNum = row.rowNumber || i + 1;
+      const cleanName = String(row.full_name || '').trim();
+      const cleanCode = row.teacher_code ? String(row.teacher_code).trim() : '';
+      const cleanEmail = row.email ? String(row.email).trim().toLowerCase() : '';
+      const formattedPhone = normalizePhone(row.phone || row.phone_number || '');
 
-      if (!row.full_name || (!row.phone && !row.email)) {
+      if (!cleanName && !cleanCode) {
         failed.push({
           row: rowNum,
-          full_name: row.full_name || '',
-          email: row.email || '',
-          phone: row.phone || '',
-          error: 'Missing required fields (full_name or phone/email).'
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: formattedPhone,
+          error: 'Missing required fields (full_name or teacher_code).'
         });
         continue;
       }
 
       try {
+        // 1. Match existing teacher by 4-digit teacher_code first, then fallback to Full Name, then Email
+        let existingTeacher = null;
+
+        if (cleanCode) {
+          const [codeRows] = await connection.query(
+            `SELECT id, full_name, email, phone, subject, assigned_classes, teacher_code
+             FROM users
+             WHERE school_id = ? AND role = 'teacher' AND teacher_code = ? AND deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, cleanCode]
+          );
+          if (codeRows.length > 0) existingTeacher = codeRows[0];
+        }
+
+        if (!existingTeacher && cleanName) {
+          const [nameRows] = await connection.query(
+            `SELECT id, full_name, email, phone, subject, assigned_classes, teacher_code
+             FROM users
+             WHERE school_id = ? AND role = 'teacher' AND LOWER(TRIM(full_name)) = LOWER(?) AND deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, cleanName]
+          );
+          if (nameRows.length > 0) existingTeacher = nameRows[0];
+        }
+
+        if (!existingTeacher && cleanEmail && !cleanEmail.endsWith('.local')) {
+          const [emailRows] = await connection.query(
+            `SELECT id, full_name, email, phone, subject, assigned_classes, teacher_code
+             FROM users
+             WHERE school_id = ? AND role = 'teacher' AND LOWER(email) = ? AND deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, cleanEmail]
+          );
+          if (emailRows.length > 0) existingTeacher = emailRows[0];
+        }
+
+        if (existingTeacher) {
+          await connection.beginTransaction();
+          const nextSubject = row.subject && String(row.subject).trim() ? String(row.subject).trim() : existingTeacher.subject;
+          const nextClasses = row.assigned_classes
+            ? (Array.isArray(row.assigned_classes) ? row.assigned_classes.join(', ') : String(row.assigned_classes).trim())
+            : existingTeacher.assigned_classes;
+          const nextPhone = formattedPhone || existingTeacher.phone;
+
+          await connection.query(
+            `UPDATE users
+             SET full_name = COALESCE(NULLIF(?, ''), full_name),
+                 phone = ?,
+                 subject = ?,
+                 assigned_classes = ?
+             WHERE id = ? AND school_id = ?`,
+            [cleanName, nextPhone, nextSubject, nextClasses, existingTeacher.id, schoolId]
+          );
+
+          if (row.form_master_class_id) {
+            await connection.query(
+              `UPDATE classes SET teacher_id = ? WHERE id = ? AND school_id = ?`,
+              [existingTeacher.id, row.form_master_class_id, schoolId]
+            );
+          }
+
+          await connection.commit();
+          updated.push({
+            row: rowNum,
+            userId: existingTeacher.id,
+            teacherCode: existingTeacher.teacher_code,
+            full_name: cleanName || existingTeacher.full_name,
+            phone: nextPhone || ''
+          });
+          continue;
+        }
+
+        // 2. Create New Teacher
+        if (!cleanName || (!formattedPhone && !cleanEmail)) {
+          failed.push({
+            row: rowNum,
+            full_name: cleanName,
+            email: cleanEmail,
+            phone: formattedPhone,
+            error: 'Missing required fields for new teacher (full_name and phone/email).'
+          });
+          continue;
+        }
+
         await connection.beginTransaction();
         const { teacherId, teacherCode } = await registerSingleTeacher(connection, schoolId, row);
         await connection.commit();
@@ -227,31 +316,34 @@ const bulkImportTeachers = async (req, res, next) => {
           row: rowNum,
           userId: teacherId,
           teacherCode,
-          full_name: row.full_name.trim(),
-          email: row.email ? row.email.trim().toLowerCase() : '',
-          phone: row.phone ? normalizePhone(row.phone) : ''
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: formattedPhone
         });
       } catch (err) {
         await connection.rollback();
         let reason = err.message || 'Failed to register teacher.';
         if (err.code === 'ER_DUP_ENTRY') {
-          reason = `Email "${row.email}" already exists.`;
+          reason = `Duplicate entry for "${cleanName || cleanEmail}".`;
         }
         failed.push({
           row: rowNum,
-          full_name: row.full_name || '',
-          email: row.email || '',
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: formattedPhone,
           error: reason
         });
       }
     }
 
-    res.status(imported.length > 0 ? 201 : 400).json({
-      success: imported.length > 0,
-      message: `${imported.length} teachers imported successfully.${failed.length > 0 ? ` ${failed.length} skipped.` : ''}`,
+    res.status(imported.length > 0 || updated.length > 0 ? 201 : 400).json({
+      success: imported.length > 0 || updated.length > 0,
+      message: `Added: ${imported.length}, Updated: ${updated.length}.${failed.length > 0 ? ` ${failed.length} skipped.` : ''}`,
       importedCount: imported.length,
+      updatedCount: updated.length,
       failedCount: failed.length,
       imported,
+      updated,
       failed
     });
   } catch (error) {
@@ -787,9 +879,8 @@ const getTrashRecords = async (req, res, next) => {
   }
 };
 
-// POST /api/users/restore (Super Admin - Restore soft-deleted record)
+// POST /api/users/restore (Super Admin - Fast, single-query soft-delete restore)
 const restoreRecord = async (req, res, next) => {
-  const connection = await pool.getConnection();
   try {
     const schoolId = req.user.school_id;
     const { type, id } = req.body;
@@ -798,34 +889,60 @@ const restoreRecord = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Record type and id are required.' });
     }
 
-    await connection.beginTransaction();
-
     if (type === 'user') {
-      await connection.query(
-        `UPDATE users SET deleted_at = NULL WHERE id = ? AND school_id = ?`,
-        [id, schoolId]
-      );
-      await connection.query(
-        `UPDATE students SET deleted_at = NULL WHERE user_id = ? AND school_id = ?`,
-        [id, schoolId]
-      );
+      await Promise.all([
+        pool.query(`UPDATE users SET deleted_at = NULL WHERE id = ? AND school_id = ?`, [id, schoolId]),
+        pool.query(`UPDATE students SET deleted_at = NULL WHERE user_id = ? AND school_id = ?`, [id, schoolId])
+      ]);
     } else if (type === 'class') {
-      await connection.query(
-        `UPDATE classes SET deleted_at = NULL WHERE id = ? AND school_id = ?`,
-        [id, schoolId]
-      );
+      await pool.query(`UPDATE classes SET deleted_at = NULL WHERE id = ? AND school_id = ?`, [id, schoolId]);
     } else {
-      await connection.rollback();
       return res.status(400).json({ success: false, message: 'Invalid record type.' });
     }
 
-    await connection.commit();
-    res.json({ success: true, message: `${type} restored successfully.` });
+    res.json({ success: true, message: `${type} restored successfully.`, type, id });
   } catch (error) {
-    await connection.rollback();
     next(error);
-  } finally {
-    connection.release();
+  }
+};
+
+// POST /api/users/restore-all (Super Admin - Bulk restore all soft-deleted users or classes)
+const restoreAllRecords = async (req, res, next) => {
+  try {
+    const schoolId = req.user.school_id;
+    const { type = 'users' } = req.body;
+
+    if (type === 'users') {
+      const [userRes] = await pool.query(
+        `UPDATE users SET deleted_at = NULL WHERE school_id = ? AND deleted_at IS NOT NULL`,
+        [schoolId]
+      );
+      await pool.query(
+        `UPDATE students SET deleted_at = NULL WHERE school_id = ? AND deleted_at IS NOT NULL`,
+        [schoolId]
+      );
+      return res.json({
+        success: true,
+        message: `${userRes.affectedRows} deleted user(s) restored in one batch.`,
+        restoredCount: userRes.affectedRows
+      });
+    }
+
+    if (type === 'classes') {
+      const [clsRes] = await pool.query(
+        `UPDATE classes SET deleted_at = NULL WHERE school_id = ? AND deleted_at IS NOT NULL`,
+        [schoolId]
+      );
+      return res.json({
+        success: true,
+        message: `${clsRes.affectedRows} deleted class(es) restored in one batch.`,
+        restoredCount: clsRes.affectedRows
+      });
+    }
+
+    return res.status(400).json({ success: false, message: 'Invalid bulk restore type.' });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -909,5 +1026,6 @@ module.exports = {
   updateStudent,
   deleteUser,
   getTrashRecords,
-  restoreRecord
+  restoreRecord,
+  restoreAllRecords
 };

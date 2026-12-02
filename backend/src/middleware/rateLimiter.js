@@ -3,7 +3,8 @@ const rateLimit = require('express-rate-limit');
 // General API Rate Limiter
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // limit each IP to 300 requests per windowMs
+  max: 1500,
+  skip: (req) => Boolean(req.headers.authorization),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
