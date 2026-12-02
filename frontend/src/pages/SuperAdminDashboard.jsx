@@ -1212,19 +1212,26 @@ export const SuperAdminDashboard = () => {
                   onClick={() =>
                     printTableReport({
                       title: `${schoolInfo.school_name || 'School'} — Student Directory`,
-                      columns: ['#', 'Student Name', 'Admission No', 'Enrolled Class', 'Email', 'Fee Status'],
+                      columns: ['#', 'Student Name', 'Admission No', 'Enrolled Class', 'Phone Number', 'Fee Status'],
                       rows: filteredStudents.map((s, i) => [
                         i + 1,
                         s.full_name,
                         s.admission_no,
                         s.class_name,
-                        s.email,
+                        s.phone || 'Not set',
                         (s.fee_status || 'unpaid').toUpperCase()
                       ])
                     })
                   }
                 >
                   <Printer size={15} /> Print Students
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setShowImportStudentsModal(true)}
+                >
+                  <Upload size={15} /> Import Students
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={handleOpenNewStudentModal}>
                   <Plus size={16} /> Register Student

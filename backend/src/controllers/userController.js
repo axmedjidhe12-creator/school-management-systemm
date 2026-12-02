@@ -541,47 +541,108 @@ const bulkImportStudents = async (req, res, next) => {
     }
 
     const imported = [];
+    const updated = [];
     const skipped = [];
     const failed = [];
 
     for (let i = 0; i < students.length; i++) {
       const row = students[i] || {};
       const rowNum = row.rowNumber || i + 1;
+      const cleanAdmission = String(row.admission_no || '').trim();
+      const cleanName = String(row.full_name || '').trim();
+      const formattedPhone = normalizePhone(row.phone || row.parentPhone || row.parent_phone || '');
 
-      if (!row.full_name || !row.class_id || !row.admission_no) {
+      if (!cleanAdmission && !cleanName) {
         failed.push({
           row: rowNum,
-          full_name: row.full_name || '',
+          full_name: cleanName,
           email: row.email || '',
-          admission_no: row.admission_no || '',
-          error: 'Missing required fields (full_name, class_id, or admission_no).'
+          admission_no: cleanAdmission,
+          error: 'Missing required fields (admission_no or full_name).'
         });
         continue;
       }
 
-      const cleanAdmission = String(row.admission_no).trim();
       const cleanEmail = row.email && String(row.email).trim()
         ? String(row.email).trim().toLowerCase()
         : `stu_${cleanAdmission.toLowerCase().replace(/[^a-z0-9]/g, '')}_${schoolId}@student.local`;
 
       try {
-        // Check if student already exists in DB by email or admission_no -> skip cleanly to support resume
-        const [existingEmailRows] = await connection.query(
-          `SELECT id FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL LIMIT 1`,
-          [cleanEmail]
-        );
-        const [existingAdmRows] = await connection.query(
-          `SELECT id FROM students WHERE school_id = ? AND LOWER(admission_no) = LOWER(?) AND deleted_at IS NULL LIMIT 1`,
-          [schoolId, cleanAdmission]
-        );
+        // 1. Check if student already exists by admission_no, email, or (full_name + class_id)
+        let existingStu = null;
+        if (cleanAdmission) {
+          const [admRows] = await connection.query(
+            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
+             FROM students st
+             JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
+             WHERE st.school_id = ? AND LOWER(TRIM(st.admission_no)) = LOWER(?) AND st.deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, cleanAdmission]
+          );
+          if (admRows.length > 0) existingStu = admRows[0];
+        }
 
-        if (existingEmailRows.length > 0 || existingAdmRows.length > 0) {
-          skipped.push({
+        if (!existingStu && row.email && String(row.email).trim()) {
+          const [emailRows] = await connection.query(
+            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
+             FROM users u
+             JOIN students st ON st.user_id = u.id AND st.deleted_at IS NULL
+             WHERE u.school_id = ? AND LOWER(u.email) = ? AND u.deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, cleanEmail]
+          );
+          if (emailRows.length > 0) existingStu = emailRows[0];
+        }
+
+        if (!existingStu && cleanName && row.class_id) {
+          const [nameRows] = await connection.query(
+            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
+             FROM students st
+             JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
+             WHERE st.school_id = ? AND st.class_id = ? AND LOWER(TRIM(u.full_name)) = LOWER(?) AND st.deleted_at IS NULL
+             LIMIT 1`,
+            [schoolId, row.class_id, cleanName]
+          );
+          if (nameRows.length > 0) existingStu = nameRows[0];
+        }
+
+        if (existingStu) {
+          if (formattedPhone && formattedPhone !== (existingStu.phone || '')) {
+            await connection.query(
+              `UPDATE students SET phone = ? WHERE id = ? AND school_id = ?`,
+              [formattedPhone, existingStu.student_id, schoolId]
+            );
+            await connection.query(
+              `UPDATE users SET phone = ? WHERE id = ? AND school_id = ?`,
+              [formattedPhone, existingStu.user_id, schoolId]
+            );
+            updated.push({
+              row: rowNum,
+              studentId: existingStu.student_id,
+              full_name: existingStu.full_name,
+              admission_no: existingStu.admission_no,
+              phone: formattedPhone
+            });
+          } else {
+            skipped.push({
+              row: rowNum,
+              full_name: cleanName || existingStu.full_name,
+              email: cleanEmail,
+              admission_no: cleanAdmission || existingStu.admission_no,
+              reason: 'Already Exists / Skipped'
+            });
+          }
+          continue;
+        }
+
+        // 2. New student: require full_name, admission_no, and class_id
+        if (!cleanName || !cleanAdmission || !row.class_id) {
+          failed.push({
             row: rowNum,
-            full_name: String(row.full_name).trim(),
+            full_name: cleanName,
             email: cleanEmail,
             admission_no: cleanAdmission,
-            reason: 'Already Exists / Skipped'
+            error: 'Missing required fields for new student (full_name, admission_no, or class_id).'
           });
           continue;
         }
@@ -594,9 +655,10 @@ const bulkImportStudents = async (req, res, next) => {
           row: rowNum,
           studentId,
           userId,
-          full_name: String(row.full_name).trim(),
+          full_name: cleanName,
           email: cleanEmail,
           admission_no: cleanAdmission,
+          phone: formattedPhone,
           assignedClassId: resolved.classId,
           assignedClassName: resolved.className,
           rolledOver: resolved.rolledOver,
@@ -607,7 +669,7 @@ const bulkImportStudents = async (req, res, next) => {
         if (err.code === 'ER_DUP_ENTRY') {
           skipped.push({
             row: rowNum,
-            full_name: String(row.full_name).trim(),
+            full_name: cleanName,
             email: cleanEmail,
             admission_no: cleanAdmission,
             reason: 'Already Exists / Skipped'
@@ -616,7 +678,7 @@ const bulkImportStudents = async (req, res, next) => {
         }
         failed.push({
           row: rowNum,
-          full_name: row.full_name || '',
+          full_name: cleanName,
           email: cleanEmail,
           admission_no: cleanAdmission,
           error: err.message || 'Failed to enroll student.'
@@ -626,14 +688,16 @@ const bulkImportStudents = async (req, res, next) => {
 
     const rolledOverCount = imported.filter((item) => item.rolledOver).length;
 
-    res.status(imported.length > 0 || skipped.length > 0 ? 201 : 400).json({
-      success: imported.length > 0 || skipped.length > 0,
-      message: `${imported.length} new student(s) imported.${skipped.length > 0 ? ` ${skipped.length} already existed (skipped).` : ''}${failed.length > 0 ? ` ${failed.length} error(s).` : ''}`,
+    res.status(imported.length > 0 || updated.length > 0 || skipped.length > 0 ? 201 : 400).json({
+      success: imported.length > 0 || updated.length > 0 || skipped.length > 0,
+      message: `${imported.length} new student(s) imported.${updated.length > 0 ? ` ${updated.length} phone number(s) updated.` : ''}${skipped.length > 0 ? ` ${skipped.length} skipped.` : ''}${failed.length > 0 ? ` ${failed.length} error(s).` : ''}`,
       importedCount: imported.length,
+      updatedCount: updated.length,
       skippedCount: skipped.length,
       failedCount: failed.length,
       rolledOverCount,
       imported,
+      updated,
       skipped,
       failed
     });

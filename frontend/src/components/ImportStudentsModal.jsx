@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import * as XLSX from '../utils/xlsx.mjs';
-import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X } from 'lucide-react';
+import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X, ClipboardList } from 'lucide-react';
 import { apiRequest } from '../services/api';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -21,7 +21,7 @@ const normalizeRow = (rawRow) => {
   const full_name = String(mapped.full_name || mapped.name || mapped.student_name || '').trim();
   const email = String(mapped.email || mapped.student_email || '').trim().toLowerCase();
   const admission_no = String(mapped.admission_no || mapped.admission_number || mapped.student_id || mapped.id || '').trim();
-  const phone = String(mapped.phone || mapped.parent_phone || mapped.parentphone || mapped.mobile || '').trim();
+  const phone = String(mapped.phone || mapped.parent_phone || mapped.parentphone || mapped.phone_number || mapped.mobile || '').trim();
   const grade = String(mapped.grade || '').trim();
   const section = String(mapped.section || '').trim();
   const classText = String(mapped.class || mapped.class_name || mapped.enrolled_class || '').trim();
@@ -81,6 +81,9 @@ const matchClass = (classes, { grade, section, classText }) => {
 };
 
 export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents, onImportSuccess }) => {
+  const [inputMode, setInputMode] = useState('file'); // 'file' | 'paste'
+  const [pasteText, setPasteText] = useState('');
+  const [defaultClassId, setDefaultClassId] = useState('');
   const [fileName, setFileName] = useState('');
   const [parsedRows, setParsedRows] = useState([]);
   const [importing, setImporting] = useState(false);
@@ -92,6 +95,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
   const resetState = () => {
     setFileName('');
+    setPasteText('');
     setParsedRows([]);
     setImportResult(null);
     setParseError('');
@@ -117,7 +121,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     },
     {
       full_name: 'Omar Farah Warsame',
-      email: 'omar.farah@student.edu',
+      email: '',
       admission_no: 'STU-2026-102',
       phone: '0922334455',
       grade: 'Grade 10',
@@ -147,6 +151,113 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Students');
     XLSX.writeFile(wb, 'students_import_template.xlsx');
+  };
+
+  const processNormalizedRows = (rawObjects) => {
+    const byEmail = new Map();
+    const byAdmission = new Map();
+    const byNameClass = new Map();
+
+    (existingStudents || []).forEach((s) => {
+      if (s.email) byEmail.set(String(s.email).toLowerCase(), s);
+      if (s.admission_no) byAdmission.set(String(s.admission_no).trim().toLowerCase(), s);
+      if (s.full_name && s.class_id) {
+        byNameClass.set(`${String(s.full_name).trim().toLowerCase()}__${s.class_id}`, s);
+      }
+    });
+
+    const seenEmails = new Set();
+    const seenAdmissions = new Set();
+    const fallbackClass = defaultClassId ? classes.find((c) => String(c.id) === String(defaultClassId)) : null;
+
+    const validated = rawObjects.map((raw, idx) => {
+      const rowNumber = idx + 2;
+      const norm = normalizeRow(raw);
+      const errors = [];
+
+      const matchedClass = matchClass(classes, norm) || fallbackClass;
+
+      // Check existing student by Admission No, Email, or (Name + Class)
+      const existingStu =
+        (norm.admission_no && byAdmission.get(norm.admission_no.toLowerCase())) ||
+        (norm.email && byEmail.get(norm.email)) ||
+        (norm.full_name && matchedClass && byNameClass.get(`${norm.full_name.toLowerCase()}__${matchedClass.id}`)) ||
+        null;
+
+      if (existingStu) {
+        const hasNewPhone = Boolean(norm.phone && norm.phone.trim());
+        const samePhone = hasNewPhone && existingStu.phone && norm.phone.replace(/\D/g, '') === existingStu.phone.replace(/\D/g, '');
+        return {
+          rowNumber,
+          full_name: norm.full_name || existingStu.full_name,
+          email: norm.email || existingStu.email,
+          admission_no: norm.admission_no || existingStu.admission_no,
+          phone: norm.phone || existingStu.phone || '',
+          classDisplay: matchedClass
+            ? matchedClass.class_name
+            : existingStu.class_name || norm.classText || '—',
+          class_id: matchedClass ? matchedClass.id : existingStu.class_id,
+          tuition_amount: Number(norm.tuitionRaw) || 1500,
+          password: norm.password,
+          errors: [],
+          status: hasNewPhone && !samePhone ? 'update' : 'skipped'
+        };
+      }
+
+      if (!norm.full_name) errors.push('Missing full_name');
+      if (norm.email) {
+        if (!EMAIL_REGEX.test(norm.email)) {
+          errors.push('Invalid email');
+        } else if (seenEmails.has(norm.email)) {
+          errors.push('Duplicate email in file');
+        }
+      }
+
+      if (!norm.admission_no) {
+        errors.push('Missing admission_no');
+      } else if (seenAdmissions.has(norm.admission_no.toLowerCase())) {
+        errors.push('Duplicate Admission No in file');
+      }
+
+      if (!matchedClass) {
+        errors.push(
+          norm.classText || norm.grade
+            ? `Class "${norm.classText || `${norm.grade}${norm.section ? '-' + norm.section : ''}`}" not found`
+            : 'Missing grade/section or class'
+        );
+      }
+
+      let tuition_amount = 1500;
+      if (norm.tuitionRaw !== '' && norm.tuitionRaw !== null && norm.tuitionRaw !== undefined) {
+        const num = Number(norm.tuitionRaw);
+        if (Number.isNaN(num) || num < 0) {
+          errors.push('Invalid tuition_amount');
+        } else {
+          tuition_amount = num;
+        }
+      }
+
+      if (norm.email) seenEmails.add(norm.email);
+      if (norm.admission_no) seenAdmissions.add(norm.admission_no.toLowerCase());
+
+      return {
+        rowNumber,
+        full_name: norm.full_name,
+        email: norm.email,
+        admission_no: norm.admission_no,
+        phone: norm.phone,
+        classDisplay: matchedClass
+          ? matchedClass.class_name
+          : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
+        class_id: matchedClass ? matchedClass.id : null,
+        tuition_amount,
+        password: norm.password,
+        errors,
+        status: errors.length === 0 ? 'new' : 'error'
+      };
+    });
+
+    setParsedRows(validated);
   };
 
   const handleFileUpload = (e) => {
@@ -182,95 +293,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           setParseError('The uploaded file is empty (no data rows found).');
           return;
         }
-
-        const existingEmails = new Set((existingStudents || []).map((s) => String(s.email || '').toLowerCase()));
-        const existingAdmissions = new Set((existingStudents || []).map((s) => String(s.admission_no || '').toLowerCase()));
-        const seenEmails = new Set();
-        const seenAdmissions = new Set();
-
-        const validated = rawRows.map((raw, idx) => {
-          const rowNumber = idx + 2;
-          const norm = normalizeRow(raw);
-          const errors = [];
-
-          // Check if student already exists in DB -> skip cleanly so import can resume
-          const alreadyInDb =
-            (norm.email && existingEmails.has(norm.email)) ||
-            (norm.admission_no && existingAdmissions.has(norm.admission_no.toLowerCase()));
-
-          if (alreadyInDb) {
-            const matchedClass = matchClass(classes, norm);
-            return {
-              rowNumber,
-              full_name: norm.full_name,
-              email: norm.email,
-              admission_no: norm.admission_no,
-              classDisplay: matchedClass
-                ? matchedClass.class_name
-                : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
-              class_id: matchedClass ? matchedClass.id : null,
-              tuition_amount: Number(norm.tuitionRaw) || 1500,
-              password: norm.password,
-              errors: [],
-              status: 'skipped'
-            };
-          }
-
-          if (!norm.full_name) errors.push('Missing full_name');
-          if (norm.email) {
-            if (!EMAIL_REGEX.test(norm.email)) {
-              errors.push('Invalid email');
-            } else if (seenEmails.has(norm.email)) {
-              errors.push('Duplicate email in file');
-            }
-          }
-
-          if (!norm.admission_no) {
-            errors.push('Missing admission_no');
-          } else if (seenAdmissions.has(norm.admission_no.toLowerCase())) {
-            errors.push('Duplicate Admission No in file');
-          }
-
-          const matchedClass = matchClass(classes, norm);
-          if (!matchedClass) {
-            errors.push(
-              norm.classText || norm.grade
-                ? `Class "${norm.classText || `${norm.grade}${norm.section ? '-' + norm.section : ''}`}" not found`
-                : 'Missing grade/section or class'
-            );
-          }
-
-          let tuition_amount = 1500;
-          if (norm.tuitionRaw !== '' && norm.tuitionRaw !== null && norm.tuitionRaw !== undefined) {
-            const num = Number(norm.tuitionRaw);
-            if (Number.isNaN(num) || num < 0) {
-              errors.push('Invalid tuition_amount');
-            } else {
-              tuition_amount = num;
-            }
-          }
-
-          if (norm.email) seenEmails.add(norm.email);
-          if (norm.admission_no) seenAdmissions.add(norm.admission_no.toLowerCase());
-
-          return {
-            rowNumber,
-            full_name: norm.full_name,
-            email: norm.email,
-            admission_no: norm.admission_no,
-            phone: norm.phone,
-            classDisplay: matchedClass
-              ? matchedClass.class_name
-              : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
-            class_id: matchedClass ? matchedClass.id : null,
-            tuition_amount,
-            password: norm.password,
-            errors,
-            status: errors.length === 0 ? 'new' : 'error'
-          };
-        });
-
-        setParsedRows(validated);
+        processNormalizedRows(rawRows);
       } catch (err) {
         console.error(err);
         setParseError('Could not read file. Please upload a valid .csv or .xlsx file.');
@@ -280,24 +303,55 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     e.target.value = '';
   };
 
+  const handleParsePasted = () => {
+    setParseError('');
+    setImportResult(null);
+    const lines = pasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) {
+      setParseError('Paste at least one row (e.g. STU-0001, Amina Hassan, +251911223344, Grade 10-A).');
+      return;
+    }
+
+    const rawObjects = lines.map((line) => {
+      const parts = line.includes('\t')
+        ? line.split('\t').map((p) => p.trim())
+        : line.split(',').map((p) => p.trim());
+      return {
+        admission_no: parts[0] || '',
+        full_name: parts[1] || '',
+        phone: parts[2] || '',
+        class: parts[3] || ''
+      };
+    });
+
+    processNormalizedRows(rawObjects);
+  };
+
+  const actionableRows = parsedRows.filter((r) => r.status === 'new' || r.status === 'update');
   const newRows = parsedRows.filter((r) => r.status === 'new');
+  const updateRows = parsedRows.filter((r) => r.status === 'update');
   const skippedRows = parsedRows.filter((r) => r.status === 'skipped');
   const errorRows = parsedRows.filter((r) => r.status === 'error');
 
-  const handleImportNew = async () => {
-    if (newRows.length === 0) return;
+  const handleImportValid = async () => {
+    if (actionableRows.length === 0) return;
     setImporting(true);
     setParseError('');
-    setProgress({ current: 0, total: newRows.length });
+    setProgress({ current: 0, total: actionableRows.length });
 
     let totalImported = 0;
+    let totalUpdated = 0;
     let totalSkipped = skippedRows.length;
     let totalRolledOver = 0;
     const allFailed = [];
 
     try {
-      for (let start = 0; start < newRows.length; start += CHUNK_SIZE) {
-        const slice = newRows.slice(start, start + CHUNK_SIZE);
+      for (let start = 0; start < actionableRows.length; start += CHUNK_SIZE) {
+        const slice = actionableRows.slice(start, start + CHUNK_SIZE);
         const payload = slice.map((r) => ({
           rowNumber: r.rowNumber,
           full_name: r.full_name,
@@ -315,6 +369,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         });
 
         totalImported += Number(res.importedCount || 0);
+        totalUpdated += Number(res.updatedCount || 0);
         totalSkipped += Number(res.skippedCount || 0);
         totalRolledOver += Number(res.rolledOverCount || 0);
         if (Array.isArray(res.failed) && res.failed.length > 0) {
@@ -322,15 +377,16 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         }
 
         setProgress({
-          current: Math.min(start + slice.length, newRows.length),
-          total: newRows.length
+          current: Math.min(start + slice.length, actionableRows.length),
+          total: actionableRows.length
         });
       }
 
       const summaryRes = {
         success: true,
-        message: `${totalImported} new student(s) imported.${totalSkipped > 0 ? ` ${totalSkipped} already imported (skipped).` : ''}${allFailed.length > 0 ? ` ${allFailed.length} error(s).` : ''}`,
+        message: `${totalImported} new student(s) imported.${totalUpdated > 0 ? ` ${totalUpdated} phone number(s) updated.` : ''}${totalSkipped > 0 ? ` ${totalSkipped} skipped.` : ''}${allFailed.length > 0 ? ` ${allFailed.length} error(s).` : ''}`,
         importedCount: totalImported,
+        updatedCount: totalUpdated,
         skippedCount: totalSkipped,
         rolledOverCount: totalRolledOver,
         failedCount: allFailed.length,
@@ -343,10 +399,10 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
       }
     } catch (err) {
       setParseError(
-        `${err.message || 'Bulk import interrupted.'} (${totalImported} of ${newRows.length} saved so far — re-upload the same file to resume.)`
+        `${err.message || 'Bulk import interrupted.'} (${totalImported + totalUpdated} of ${actionableRows.length} saved so far — re-upload to resume.)`
       );
-      if (totalImported > 0 && onImportSuccess) {
-        await onImportSuccess({ message: `${totalImported} student(s) saved before interruption.` });
+      if ((totalImported > 0 || totalUpdated > 0) && onImportSuccess) {
+        await onImportSuccess({ message: `${totalImported + totalUpdated} student(s) saved before interruption.` });
       }
     } finally {
       setImporting(false);
@@ -361,74 +417,129 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FileSpreadsheet size={20} color="var(--primary)" />
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Import Students (CSV / Excel)</h3>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Import Students &amp; Phone Numbers</h3>
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={importing}>
             <X size={15} />
           </button>
         </div>
 
-        {/* Step 1: Template Download & File Upload */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px',
-            padding: '12px 14px',
-            background: '#f8fafc',
-            borderRadius: '8px',
-            border: '1px solid var(--border)',
-            marginBottom: '16px'
-          }}
-        >
-          <div>
-            <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>1. Download Sample Template</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Columns: <code>full_name</code>, <code>email</code>, <code>admission_no</code>, <code>grade</code>, <code>section</code> (or <code>class</code>), <code>tuition_amount</code>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadCSV}>
-              <Download size={14} /> CSV Template
-            </button>
-            <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadExcel}>
-              <Download size={14} /> Excel (.xlsx) Template
-            </button>
-          </div>
+        {/* Mode Switcher: File Upload vs Quick Paste */}
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${inputMode === 'file' ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => setInputMode('file')}
+            disabled={importing}
+          >
+            <Upload size={14} /> Upload CSV / Excel
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${inputMode === 'paste' ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => setInputMode('paste')}
+            disabled={importing}
+          >
+            <ClipboardList size={14} /> Quick Paste Rows
+          </button>
         </div>
 
-        <div style={{ marginBottom: '16px' }}>
-          <label
-            htmlFor="bulkStudentFileInput"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '10px',
-              padding: '18px',
-              border: '2px dashed var(--border)',
-              borderRadius: '8px',
-              cursor: importing ? 'not-allowed' : 'pointer',
-              background: '#ffffff',
-              color: 'var(--text-main)',
-              fontWeight: 500,
-              fontSize: '0.92rem'
-            }}
-          >
-            <Upload size={18} color="var(--primary)" />
-            <span>{fileName ? `Selected: ${fileName} (Click to change file)` : '2. Choose .csv or .xlsx file to upload & preview'}</span>
-          </label>
-          <input
-            id="bulkStudentFileInput"
-            type="file"
-            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
-            style={{ display: 'none' }}
-            onChange={handleFileUpload}
-            disabled={importing}
-          />
-        </div>
+        {inputMode === 'file' ? (
+          <>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '12px',
+                padding: '12px 14px',
+                background: '#f8fafc',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                marginBottom: '14px'
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>1. Download Sample Template</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Columns: <code>full_name</code>, <code>admission_no</code>, <code>phone</code>, <code>grade</code>, <code>section</code> (or <code>class</code>)
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadCSV}>
+                  <Download size={14} /> CSV Template
+                </button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadExcel}>
+                  <Download size={14} /> Excel (.xlsx) Template
+                </button>
+              </div>
+            </div>
+
+            <div style={{ marginBottom: '14px' }}>
+              <label
+                htmlFor="bulkStudentFileInput"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  padding: '18px',
+                  border: '2px dashed var(--border)',
+                  borderRadius: '8px',
+                  cursor: importing ? 'not-allowed' : 'pointer',
+                  background: '#ffffff',
+                  color: 'var(--text-main)',
+                  fontWeight: 500,
+                  fontSize: '0.92rem'
+                }}
+              >
+                <Upload size={18} color="var(--primary)" />
+                <span>{fileName ? `Selected: ${fileName} (Click to change file)` : '2. Choose .csv or .xlsx file to upload & preview'}</span>
+              </label>
+              <input
+                id="bulkStudentFileInput"
+                type="file"
+                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+                disabled={importing}
+              />
+            </div>
+          </>
+        ) : (
+          <div style={{ marginBottom: '14px', padding: '12px 14px', background: '#f8fafc', borderRadius: '8px', border: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+              <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+                Paste rows: <code>Admission No, Name, Phone Number, Optional Class</code>
+              </div>
+              <select
+                className="form-select"
+                style={{ maxWidth: '220px', height: '34px', fontSize: '0.82rem' }}
+                value={defaultClassId}
+                onChange={(e) => setDefaultClassId(e.target.value)}
+              >
+                <option value="">-- Default Class (Optional) --</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>{c.class_name}</option>
+                ))}
+              </select>
+            </div>
+            <textarea
+              className="form-input"
+              rows={5}
+              placeholder={"GW-2026-001, John Doe, +251911223344, Grade 10-A\nGW-2026-002, Jane Smith, 0922334455, Grade 10-A"}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleParsePasted} disabled={importing}>
+                Preview Pasted Rows
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Live Chunked Progress Indicator */}
         {importing && (
@@ -442,7 +553,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', fontWeight: 600, color: '#1e40af', marginBottom: '6px' }}>
-              <span>Importing {progress.current} of {progress.total}...</span>
+              <span>Processing {progress.current} of {progress.total}...</span>
               <span>{progressPct}%</span>
             </div>
             <div style={{ width: '100%', height: '8px', background: '#dbeafe', borderRadius: '999px', overflow: 'hidden' }}>
@@ -501,8 +612,13 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
               <span className="badge badge-paid">
                 Imported: {importResult.importedCount}
               </span>
+              {importResult.updatedCount > 0 && (
+                <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                  Updated Phone: {importResult.updatedCount}
+                </span>
+              )}
               <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
-                Already Imported (Skipped): {importResult.skippedCount}
+                Skipped: {importResult.skippedCount}
               </span>
               <span className="badge badge-unpaid">
                 Errors: {importResult.failedCount + errorRows.length}
@@ -516,7 +632,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             {importResult.failed && importResult.failed.length > 0 && (
               <div style={{ marginTop: '8px', color: 'var(--danger)', fontSize: '0.82rem' }}>
                 {importResult.failed.map((f, idx) => (
-                  <div key={idx}>Row {f.row} ({f.full_name || f.email}): {f.error}</div>
+                  <div key={idx}>Row {f.row} ({f.full_name || f.admission_no}): {f.error}</div>
                 ))}
               </div>
             )}
@@ -532,10 +648,15 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                   Total: {parsedRows.length}
                 </span>
                 <span className="badge badge-paid">
-                  New (To Import): {newRows.length}
+                  New: {newRows.length}
                 </span>
+                {updateRows.length > 0 && (
+                  <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                    Update Phone: {updateRows.length}
+                  </span>
+                )}
                 <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
-                  Already Imported (Skipped): {skippedRows.length}
+                  Skipped: {skippedRows.length}
                 </span>
                 <span className="badge badge-unpaid">
                   Errors: {errorRows.length}
@@ -569,7 +690,9 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                             ? '#fef2f2'
                             : row.status === 'skipped'
                               ? '#f8fafc'
-                              : 'transparent'
+                              : row.status === 'update'
+                                ? '#fffbeb'
+                                : 'transparent'
                       }}
                     >
                       <td>{row.rowNumber}</td>
@@ -580,6 +703,11 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
                       <td>{row.tuition_amount} Birr</td>
                       <td>
                         {row.status === 'new' && <span className="badge badge-paid">New</span>}
+                        {row.status === 'update' && (
+                          <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                            Update Phone
+                          </span>
+                        )}
                         {row.status === 'skipped' && (
                           <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>
                             Already Exists / Skipped
@@ -612,12 +740,12 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             <button
               type="button"
               className="btn btn-primary"
-              onClick={handleImportNew}
-              disabled={importing || newRows.length === 0}
+              onClick={handleImportValid}
+              disabled={importing || actionableRows.length === 0}
             >
               {importing
-                ? `Importing ${progress.current} of ${progress.total}...`
-                : `Import ${newRows.length} New Student${newRows.length === 1 ? '' : 's'}`}
+                ? `Processing ${progress.current} of ${progress.total}...`
+                : `Save ${actionableRows.length} Student${actionableRows.length === 1 ? '' : 's'}`}
             </button>
           )}
         </div>
