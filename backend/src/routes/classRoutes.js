@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getClasses, createClass, updateClass, deleteClass, seedStandardGrades, configureGradeStructure } = require('../controllers/classController');
+const { getClasses, createClass, updateClass, deleteClass, deleteGrade, seedStandardGrades, configureGradeStructure } = require('../controllers/classController');
 const { verifyToken, requireRole } = require('../middleware/auth');
 
 router.use(verifyToken);
@@ -8,6 +8,7 @@ router.use(verifyToken);
 router.get('/', getClasses);
 router.post('/seed-grades', requireRole('super_admin'), seedStandardGrades);
 router.post('/configure-structure', requireRole('super_admin'), configureGradeStructure);
+router.post('/delete-grade', requireRole('super_admin'), deleteGrade);
 router.post('/', requireRole('super_admin'), createClass);
 router.put('/:id', requireRole('super_admin'), updateClass);
 router.delete('/:id', requireRole('super_admin'), deleteClass);

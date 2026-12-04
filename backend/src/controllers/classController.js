@@ -150,6 +150,42 @@ const deleteClass = async (req, res, next) => {
   }
 };
 
+// POST /api/classes/delete-grade (Super Admin - Soft-delete all sections of a grade)
+const deleteGrade = async (req, res, next) => {
+  try {
+    const schoolId = req.user.school_id;
+    const { classIds = [], gradeName = '' } = req.body;
+    const numericIds = Array.isArray(classIds)
+      ? classIds.map((id) => Number(id)).filter((n) => Number.isFinite(n) && n > 0)
+      : [];
+
+    if (numericIds.length === 0) {
+      return res.json({
+        success: true,
+        deletedCount: 0,
+        deletedIds: [],
+        message: `No active sections to delete for ${gradeName || 'this grade'}.`
+      });
+    }
+
+    const [result] = await pool.query(
+      `UPDATE classes
+       SET deleted_at = NOW()
+       WHERE school_id = ? AND deleted_at IS NULL AND id IN (?)`,
+      [schoolId, numericIds]
+    );
+
+    res.json({
+      success: true,
+      deletedCount: result.affectedRows,
+      deletedIds: numericIds,
+      message: `${gradeName || 'Grade'} (${result.affectedRows} section(s)) moved to Recycle Bin.`
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // POST /api/classes/seed-grades (Super Admin - Ensure Grade 1..12 with Sections A, B, C)
 const seedStandardGrades = async (req, res, next) => {
   try {
@@ -320,6 +356,7 @@ module.exports = {
   createClass,
   updateClass,
   deleteClass,
+  deleteGrade,
   seedStandardGrades,
   configureGradeStructure
 };

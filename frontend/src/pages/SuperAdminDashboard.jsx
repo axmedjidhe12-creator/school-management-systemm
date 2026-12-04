@@ -69,6 +69,10 @@ export const SuperAdminDashboard = () => {
   });
   const [savingGradeConfig, setSavingGradeConfig] = useState(false);
 
+  // Confirm Delete Modal (Grade or Section -> Soft Delete / Recycle Bin)
+  const [deleteConfirmModal, setDeleteConfirmModal] = useState(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
+
   // Teacher Modal (Create / Edit)
   const [showTeacherModal, setShowTeacherModal] = useState(false);
   const [showImportTeachersModal, setShowImportTeachersModal] = useState(false);
@@ -281,14 +285,78 @@ export const SuperAdminDashboard = () => {
     }
   };
 
-  const handleDeleteClass = async (id, name) => {
-    if (!window.confirm(`Are you sure you want to soft-delete class "${name}"?`)) return;
+  const handleDeleteClass = (id, name, studentCount = 0) => {
+    setDeleteConfirmModal({
+      type: 'section',
+      id,
+      name,
+      sectionsCount: 1,
+      studentCount: Number(studentCount || 0)
+    });
+  };
+
+  const handleDeleteGrade = (gradeGroup) => {
+    const sections = Array.isArray(gradeGroup?.sections) ? gradeGroup.sections : [];
+    setDeleteConfirmModal({
+      type: 'grade',
+      name: gradeGroup?.gradeName || 'Grade',
+      sections,
+      sectionsCount: sections.length,
+      studentCount: Number(gradeGroup?.totalStudents || 0)
+    });
+  };
+
+  const executeDeleteTarget = async () => {
+    if (!deleteConfirmModal) return;
+    setDeletingTarget(true);
     try {
-      await apiRequest(`/classes/${id}`, { method: 'DELETE' });
-      showNotification(`Class "${name}" soft-deleted.`);
-      loadData();
+      if (deleteConfirmModal.type === 'section') {
+        const targetId = Number(deleteConfirmModal.id);
+        await apiRequest(`/classes/${targetId}`, { method: 'DELETE' });
+        const removedCls = classes.find((c) => Number(c.id) === targetId);
+        setClasses((prev) => prev.filter((c) => Number(c.id) !== targetId));
+        if (removedCls) {
+          setTrash((prev) => ({
+            ...prev,
+            classes: [{ ...removedCls, deleted_at: new Date().toISOString() }, ...(prev.classes || [])]
+          }));
+        }
+        setStats((prev) => prev ? { ...prev, total_classes: Math.max(0, Number(prev.total_classes || 0) - 1) } : prev);
+        if (selectedSectionView && Number(selectedSectionView.id) === targetId) {
+          setSelectedSectionView(null);
+        }
+        showNotification(`Section "${deleteConfirmModal.name}" moved to Recycle Bin.`);
+      } else if (deleteConfirmModal.type === 'grade') {
+        const sections = deleteConfirmModal.sections || [];
+        const classIds = sections.map((s) => Number(s.id)).filter((n) => Number.isFinite(n) && n > 0);
+        if (classIds.length > 0) {
+          await apiRequest('/classes/delete-grade', {
+            method: 'POST',
+            body: JSON.stringify({ classIds, gradeName: deleteConfirmModal.name })
+          });
+          const idSet = new Set(classIds);
+          const removedList = classes.filter((c) => idSet.has(Number(c.id)));
+          setClasses((prev) => prev.filter((c) => !idSet.has(Number(c.id))));
+          if (removedList.length > 0) {
+            const nowIso = new Date().toISOString();
+            setTrash((prev) => ({
+              ...prev,
+              classes: [...removedList.map((c) => ({ ...c, deleted_at: nowIso })), ...(prev.classes || [])]
+            }));
+          }
+          setStats((prev) => prev ? { ...prev, total_classes: Math.max(0, Number(prev.total_classes || 0) - removedList.length) } : prev);
+        }
+        if (selectedGradeView === deleteConfirmModal.name) {
+          setSelectedGradeView(null);
+          setSelectedSectionView(null);
+        }
+        showNotification(`Grade "${deleteConfirmModal.name}" (${classIds.length} section(s)) moved to Recycle Bin.`);
+      }
+      setDeleteConfirmModal(null);
     } catch (err) {
       alert(err.message);
+    } finally {
+      setDeletingTarget(false);
     }
   };
 
@@ -425,19 +493,33 @@ export const SuperAdminDashboard = () => {
 
   const gradeGroups = React.useMemo(() => {
     const map = new Map();
-    for (let g = 1; g <= 12; g++) {
-      map.set(`Grade ${g}`, []);
-    }
     classes.forEach((c) => {
       const key = extractGradeKey(c.class_name);
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(c);
     });
-    return Array.from(map.entries()).map(([gradeName, sections]) => ({
-      gradeName,
-      sections,
-      totalStudents: sections.reduce((sum, s) => sum + Number(s.student_count || 0), 0)
-    }));
+    const gradeRank = (name) => {
+      const lower = String(name || '').toLowerCase();
+      if (lower.startsWith('kg')) {
+        const m = lower.match(/\d+/);
+        return m ? Number(m[0]) : 0;
+      }
+      const gm = lower.match(/^grade\s+(\d+)/);
+      if (gm) return 100 + Number(gm[1]);
+      return 9999;
+    };
+    return Array.from(map.entries())
+      .sort(([a], [b]) => {
+        const ra = gradeRank(a);
+        const rb = gradeRank(b);
+        if (ra !== rb) return ra - rb;
+        return a.localeCompare(b);
+      })
+      .map(([gradeName, sections]) => ({
+        gradeName,
+        sections,
+        totalStudents: sections.reduce((sum, s) => sum + Number(s.student_count || 0), 0)
+      }));
   }, [classes]);
 
   const activeGradeSections = React.useMemo(() => {
@@ -843,17 +925,30 @@ export const SuperAdminDashboard = () => {
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-paid" style={{ whiteSpace: 'nowrap' }}>{g.totalStudents} Students</span></td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedGradeView(g.gradeName);
-                            }}
-                          >
-                            Enter Grade <ChevronRight size={14} />
-                          </button>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedGradeView(g.gradeName);
+                              }}
+                            >
+                              Enter Grade <ChevronRight size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ color: 'var(--danger)', borderColor: '#fecaca', whiteSpace: 'nowrap', flexShrink: 0 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteGrade(g);
+                              }}
+                            >
+                              <Trash2 size={13} /> Delete Grade
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1054,11 +1149,26 @@ export const SuperAdminDashboard = () => {
                     <Printer size={15} /> Print
                   </button>
                   <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                    onClick={() =>
+                      handleDeleteGrade({
+                        gradeName: selectedGradeView,
+                        sections: activeGradeSections,
+                        totalStudents: activeGradeSections.reduce((sum, s) => sum + Number(s.student_count || 0), 0)
+                      })
+                    }
+                  >
+                    <Trash2 size={14} /> Delete Grade
+                  </button>
+                  <button
                     className="btn btn-primary btn-sm"
                     onClick={() => {
                       setEditingClassId(null);
                       setNewClassName(selectedGradeView !== 'Other Classes' ? `${selectedGradeView}-` : '');
                       setNewClassTeacher('');
+                      setNewClassCapacity(40);
                       setShowClassModal(true);
                     }}
                   >
@@ -1139,10 +1249,10 @@ export const SuperAdminDashboard = () => {
                                 style={{ color: 'var(--danger)', borderColor: '#fecaca', whiteSpace: 'nowrap', flexShrink: 0 }}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleDeleteClass(c.id, c.class_name);
+                                  handleDeleteClass(c.id, c.class_name, c.student_count);
                                 }}
                               >
-                                <Trash2 size={13} /> Delete
+                                <Trash2 size={13} /> Delete Section
                               </button>
                             </div>
                           </td>
@@ -2574,6 +2684,59 @@ export const SuperAdminDashboard = () => {
           await loadData();
         }}
       />
+      {/* CONFIRM DELETE GRADE / SECTION MODAL */}
+      {deleteConfirmModal && (
+        <div className="modal-overlay" onClick={() => !deletingTarget && setDeleteConfirmModal(null)}>
+          <div className="modal-box" style={{ maxWidth: '460px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ fontSize: '1.08rem', fontWeight: 700, margin: 0, color: 'var(--danger)' }}>
+                {deleteConfirmModal.type === 'grade' ? 'Delete Grade Level' : 'Delete Section'}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={deletingTarget}
+                onClick={() => setDeleteConfirmModal(null)}
+              >
+                X
+              </button>
+            </div>
+            <div style={{ fontSize: '0.92rem', lineHeight: 1.55, color: 'var(--text-main)' }}>
+              <p style={{ marginTop: 0 }}>
+                Ma hubtaa inaad tirtirto{' '}
+                <strong>{deleteConfirmModal.name}</strong>?
+              </p>
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 12px', marginBottom: '12px', fontSize: '0.85rem', color: '#991b1b' }}>
+                <div><strong>Affected Sections:</strong> {deleteConfirmModal.sectionsCount}</div>
+                <div><strong>Enrolled Students:</strong> {deleteConfirmModal.studentCount}</div>
+              </div>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 0 }}>
+                Tani waa <strong>Soft Delete</strong> — waxaa loo rari doonaa <strong>Recycle Bin</strong> waana la soo celin karaa (Restore) markasta haddii loo baahdo.
+              </p>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={deletingTarget}
+                onClick={() => setDeleteConfirmModal(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                disabled={deletingTarget}
+                onClick={executeDeleteTarget}
+              >
+                {deletingTarget ? 'Deleting...' : 'Move to Recycle Bin'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* WHATSAPP DISPATCH QUEUE (FEE RECEIPTS) */}
       <WhatsAppDispatchModal
         isOpen={waModal.open}
