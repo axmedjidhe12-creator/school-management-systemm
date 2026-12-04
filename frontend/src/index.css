@@ -2150,11 +2150,122 @@ tr:hover td {
   }
 
   .class-list-sheet {
-    padding: 12px 10px;
+    padding: 10px 10px;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   .class-list-meta {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .class-list-meta-item {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .class-list-meta-line {
+    min-width: 0;
+    word-break: break-word;
+  }
+}
+
+.class-list-mobile-cards {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .class-list-scroll {
+    display: none;
+  }
+
+  .class-list-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mobile-score-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  .mobile-score-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .mobile-score-student {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .mobile-score-name {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-score-adm {
+    font-size: 0.68rem;
+    color: #64748b;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .mobile-score-summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .mobile-score-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mobile-score-cell label {
+    display: block;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: #475569;
+    text-align: center;
+    margin-bottom: 2px;
+    white-space: nowrap;
+  }
+
+  .mobile-score-cell input {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 4px 2px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-align: center;
+    color: #0f172a;
+    outline: none;
+  }
+
+  .mobile-score-cell input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
   }
 }

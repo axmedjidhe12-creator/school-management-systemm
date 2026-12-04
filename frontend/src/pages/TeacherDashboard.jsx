@@ -969,6 +969,92 @@ export const TeacherDashboard = () => {
                   </table>
                 </div>
 
+                {/* Ultra-Compact Mobile Score Cards (< 640px) */}
+                <div className="class-list-mobile-cards">
+                  {filteredStudents.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px 12px', color: 'var(--text-muted)', background: '#ffffff', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                      Ma jiro arday la helay. Fadlan dooro fasal kale ama hubi raadintaada.
+                    </div>
+                  ) : (
+                    filteredStudents.map((s, index) => {
+                      const currentData = spreadsheetScores[s.student_id] || emptyScoreRow();
+                      const totalScore = computeRowTotal(currentData);
+                      const gradeInfo = getGradeInfo(totalScore);
+                      return (
+                        <div key={`m_${s.student_id}`} className="mobile-score-card">
+                          <div className="mobile-score-card-top">
+                            <div className="mobile-score-student">
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', flexShrink: 0 }}>{index + 1}.</span>
+                              <span className="mobile-score-name" title={s.full_name}>{s.full_name}</span>
+                              <span className="mobile-score-adm">{s.admission_no}</span>
+                            </div>
+                            <div className="mobile-score-summary">
+                              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: gradeInfo.color }}>
+                                {totalScore !== '' ? `${totalScore}` : '-'}
+                              </span>
+                              <span
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: '8px',
+                                  fontWeight: 700,
+                                  fontSize: '0.7rem',
+                                  background: gradeInfo.bg,
+                                  color: gradeInfo.color
+                                }}
+                              >
+                                {gradeInfo.grade}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleResetStudentRow(s.student_id)}
+                                className="btn btn-outline btn-sm"
+                                style={{ padding: '1px 6px', fontSize: '0.7rem', color: '#475569', background: '#ffffff', minWidth: 0 }}
+                                title="Nadiifi safkan"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mobile-score-grid">
+                            {EXAM_COMPONENTS.map((comp) => {
+                              const cellVal = currentData[comp.key] ?? '';
+                              const shortLabel =
+                                comp.key === 'exam1_marks' ? 'Ex1/20' :
+                                comp.key === 'exam2_marks' ? 'Ex2/20' :
+                                comp.key === 'book_evaluation' ? 'Bk/10' : 'Fin/50';
+                              return (
+                                <div key={comp.key} className="mobile-score-cell">
+                                  <label>{shortLabel}</label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={comp.max}
+                                    step="0.5"
+                                    placeholder={`0-${comp.max}`}
+                                    style={{ background: cellVal !== '' ? '#dcfce7' : '#eef7ff' }}
+                                    value={cellVal}
+                                    onChange={(e) => handleScoreChange(s.student_id, comp.key, e.target.value, comp.max)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <input
+                            type="text"
+                            className="class-list-remark-input"
+                            style={{ marginTop: '6px', fontSize: '0.76rem', padding: '3px 4px' }}
+                            placeholder="Faallo (Remarks)..."
+                            value={currentData.remarks}
+                            onChange={(e) => handleScoreChange(s.student_id, 'remarks', e.target.value)}
+                          />
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
                 {/* Bottom Action Bar */}
                 <div style={{ marginTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', background: '#f8fafc', padding: '16px', borderRadius: '10px', border: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
