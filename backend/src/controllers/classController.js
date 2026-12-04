@@ -17,12 +17,6 @@ const getClasses = async (req, res, next) => {
     `;
     const params = [schoolId];
 
-    // Teachers can only see their own assigned class(es)
-    if (role === 'teacher') {
-      query += ` AND c.teacher_id = ?`;
-      params.push(userId);
-    }
-
     query += ` ORDER BY
       CASE
         WHEN c.class_name REGEXP '^Grade [0-9]+'
@@ -31,7 +25,44 @@ const getClasses = async (req, res, next) => {
       END ASC,
       c.class_name ASC`;
 
-    const [classes] = await pool.query(query, params);
+    let [classes] = await pool.query(query, params);
+
+    // Teachers see ALL classes where they are Form Master OR listed in their assigned_classes (Classes Taught)
+    if (role === 'teacher') {
+      const [[teacherRow]] = await pool.query(
+        `SELECT assigned_classes FROM users WHERE id = ? AND school_id = ? AND deleted_at IS NULL LIMIT 1`,
+        [userId, schoolId]
+      );
+      const rawAssigned = String(teacherRow?.assigned_classes || '').trim();
+      if (rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) {
+        const tokens = rawAssigned
+          .split(',')
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+
+        const matched = classes.filter((c) => {
+          if (Number(c.teacher_id) === Number(userId)) return true;
+          const cName = String(c.class_name || '').trim().toLowerCase();
+          const cStripped = cName.replace(/^grade\s+/i, '');
+          return tokens.some((tok) => {
+            const tStripped = tok.replace(/^grade\s+/i, '');
+            return (
+              cName === tok ||
+              cName.startsWith(`${tok} `) ||
+              cName.startsWith(`${tok}(`) ||
+              cStripped === tStripped ||
+              cStripped.startsWith(`${tStripped} `) ||
+              cStripped.startsWith(`${tStripped}(`)
+            );
+          });
+        });
+
+        if (matched.length > 0) {
+          classes = matched;
+        }
+      }
+    }
+
     res.json({ success: true, classes });
   } catch (error) {
     next(error);

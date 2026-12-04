@@ -125,14 +125,20 @@ export const TeacherDashboard = () => {
           }
         }
 
-        // Natural sort: Grade 1..12 then Section A, B, C
-        const sortedClasses = [...filteredClasses].sort((a, b) =>
+        // Deduplicate by id and natural-sort: Grade 1..12 then Section A, B, C
+        const uniqueMap = new Map();
+        filteredClasses.forEach((c) => uniqueMap.set(c.id, c));
+        const sortedClasses = Array.from(uniqueMap.values()).sort((a, b) =>
           a.class_name.localeCompare(b.class_name, undefined, { numeric: true, sensitivity: 'base' })
         );
 
         setClasses(sortedClasses);
-        const preferred = sortedClasses.find((c) => Number(c.student_count || 0) > 0) || sortedClasses[0];
-        setSelectedClass(preferred.id);
+        setSelectedClass((prev) => {
+          if (prev && sortedClasses.some((c) => String(c.id) === String(prev))) return prev;
+          const formMaster = sortedClasses.find((c) => Number(c.teacher_id) === Number(user?.id));
+          const preferred = formMaster || sortedClasses.find((c) => Number(c.student_count || 0) > 0) || sortedClasses[0];
+          return preferred ? preferred.id : '';
+        });
       }
     } catch (err) {
       console.error(err);
@@ -140,8 +146,10 @@ export const TeacherDashboard = () => {
   };
 
   useEffect(() => {
-    loadInitial();
-  }, []);
+    if (user?.id) {
+      loadInitial();
+    }
+  }, [user?.id, user?.assigned_classes]);
 
   const loadClassStudents = async () => {
     if (!selectedClass) return;

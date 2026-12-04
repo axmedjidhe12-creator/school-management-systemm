@@ -144,8 +144,8 @@ const biometricLogin = async (req, res, next) => {
 const getProfile = async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT u.id, u.school_id, u.full_name, u.email, u.role,
-              u.avatar_url, u.subject, u.assigned_classes,
+      `SELECT u.id, u.school_id, u.full_name, u.email, u.phone, u.role,
+              u.avatar_url, u.subject, u.assigned_classes, u.teacher_code,
               s.school_name, s.logo_url AS school_logo,
               s.theme_color AS school_theme_color, s.motto AS school_motto,
               st.id AS student_id, st.class_id, st.admission_no,
