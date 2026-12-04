@@ -7,9 +7,10 @@ import ImportStudentsModal from '../components/ImportStudentsModal';
 import ImportTeachersModal from '../components/ImportTeachersModal';
 import ClassesTaughtCell from '../components/ClassesTaughtCell';
 import WhatsAppDispatchModal from '../components/WhatsAppDispatchModal';
+import StudentGradesModal from '../components/StudentGradesModal';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
-  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search
+  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search, Award
 } from 'lucide-react';
 
 export const SuperAdminDashboard = () => {
@@ -84,6 +85,7 @@ export const SuperAdminDashboard = () => {
 
   const [paymentModal, setPaymentModal] = useState({ show: false, fee: null, amount: '', notify: true });
   const [waModal, setWaModal] = useState({ open: false, title: '', queue: [] });
+  const [gradesModalStudent, setGradesModalStudent] = useState(null);
   const [restoringKey, setRestoringKey] = useState(null);
   const [customEmail, setCustomEmail] = useState({ recipient_email: '', subject: '', message: '' });
 
@@ -902,6 +904,12 @@ export const SuperAdminDashboard = () => {
                               <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
                                 <button
                                   className="btn btn-outline btn-sm"
+                                  onClick={() => setGradesModalStudent(s)}
+                                >
+                                  <Award size={13} /> Grades
+                                </button>
+                                <button
+                                  className="btn btn-outline btn-sm"
                                   onClick={() => handleOpenEditStudentModal(s)}
                                 >
                                   <Edit2 size={13} /> Edit
@@ -1328,6 +1336,12 @@ export const SuperAdminDashboard = () => {
                         </td>
                         <td>
                           <div style={{ display: 'flex', gap: '6px', whiteSpace: 'nowrap' }}>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => setGradesModalStudent(s)}
+                            >
+                              <Award size={13} /> Grades
+                            </button>
                             <button
                               className="btn btn-outline btn-sm"
                               onClick={() => handleOpenEditStudentModal(s)}
@@ -2287,6 +2301,13 @@ export const SuperAdminDashboard = () => {
         onClose={() => setWaModal({ open: false, title: '', queue: [] })}
         title={waModal.title}
         queue={waModal.queue}
+      />
+      {/* STUDENT GRADES & MARKS MODAL */}
+      <StudentGradesModal
+        isOpen={Boolean(gradesModalStudent)}
+        onClose={() => setGradesModalStudent(null)}
+        student={gradesModalStudent}
+        defaultTerm={schoolInfo.active_term || 'Term 1 - 2026'}
       />
     </div>
   );

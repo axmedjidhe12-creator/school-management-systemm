@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { printTableReport } from '../utils/printTableReport';
 import * as XLSX from '../utils/xlsx.mjs';
 import WhatsAppDispatchModal from '../components/WhatsAppDispatchModal';
+import StudentGradesModal from '../components/StudentGradesModal';
 import {
   CheckSquare, Award, Users, Check, AlertCircle, Send, BookOpen,
   FileSpreadsheet, Table, Calculator, TrendingUp, Save, Search,
@@ -63,6 +64,7 @@ export const TeacherDashboard = () => {
   const [showClassPicker, setShowClassPicker] = useState(false);
   const [waModal, setWaModal] = useState({ open: false, title: '', queue: [] });
   const [homeworkModal, setHomeworkModal] = useState({ open: false, title: '', details: '' });
+  const [gradesModalStudent, setGradesModalStudent] = useState(null);
 
   const scoreInputRefs = useRef({});
   const classPickerRef = useRef(null);
@@ -123,8 +125,13 @@ export const TeacherDashboard = () => {
           }
         }
 
-        setClasses(filteredClasses);
-        const preferred = filteredClasses.find((c) => Number(c.student_count || 0) > 0) || filteredClasses[0];
+        // Natural sort: Grade 1..12 then Section A, B, C
+        const sortedClasses = [...filteredClasses].sort((a, b) =>
+          a.class_name.localeCompare(b.class_name, undefined, { numeric: true, sensitivity: 'base' })
+        );
+
+        setClasses(sortedClasses);
+        const preferred = sortedClasses.find((c) => Number(c.student_count || 0) > 0) || sortedClasses[0];
         setSelectedClass(preferred.id);
       }
     } catch (err) {
@@ -473,7 +480,9 @@ export const TeacherDashboard = () => {
               onChange={(e) => setSelectedClass(e.target.value)}
             >
               {classes.map((c) => (
-                <option key={c.id} value={c.id}>{c.class_name}</option>
+                <option key={c.id} value={c.id}>
+                  {c.class_name} — {c.student_count ?? 0} arday
+                </option>
               ))}
             </select>
             <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
@@ -1239,6 +1248,7 @@ export const TeacherDashboard = () => {
                   <th>Student Name</th>
                   <th>Phone Number</th>
                   <th>Enrolled On</th>
+                  <th>Grades</th>
                 </tr>
               </thead>
               <tbody>
@@ -1248,6 +1258,15 @@ export const TeacherDashboard = () => {
                     <td><strong>{s.full_name}</strong></td>
                     <td>{s.phone || <em style={{ color: 'var(--text-muted)' }}>Not set</em>}</td>
                     <td>{new Date(s.created_at).toLocaleDateString()}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setGradesModalStudent(s)}
+                      >
+                        <Award size={13} /> Grades
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1308,6 +1327,16 @@ export const TeacherDashboard = () => {
         onClose={() => setWaModal({ open: false, title: '', queue: [] })}
         title={waModal.title}
         queue={waModal.queue}
+      />
+      {/* STUDENT GRADES & MARKS MODAL */}
+      <StudentGradesModal
+        isOpen={Boolean(gradesModalStudent)}
+        onClose={() => setGradesModalStudent(null)}
+        student={gradesModalStudent}
+        defaultTerm={activeSchoolTerm || 'Term 1 - 2026'}
+        defaultSubject={spreadsheetSubject}
+        lockSubject={Boolean(user?.subject)}
+        onSaved={loadClassStudents}
       />
     </div>
   );

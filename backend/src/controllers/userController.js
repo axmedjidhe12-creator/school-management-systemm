@@ -36,7 +36,7 @@ const getStudents = async (req, res, next) => {
     let query = `
       SELECT st.id AS student_id, st.admission_no, st.phone, u.created_at,
              u.id AS user_id, u.full_name, u.email, u.avatar_url,
-             c.id AS class_id, c.class_name,
+             c.id AS class_id, c.class_name, c.teacher_id AS class_teacher_id,
              f.amount_due, f.amount_paid, f.status AS fee_status
       FROM students st
       JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
@@ -51,15 +51,41 @@ const getStudents = async (req, res, next) => {
       params.push(class_id);
     }
 
-    // Teachers can only see students in THEIR assigned class
-    if (role === 'teacher') {
-      query += ` AND c.teacher_id = ?`;
-      params.push(userId);
-    }
-
     query += ` ORDER BY c.class_name ASC, u.full_name ASC`;
 
-    const [students] = await pool.query(query, params);
+    let [students] = await pool.query(query, params);
+
+    // Teachers can see students in ALL their Classes Taught (assigned_classes) + Form Master class
+    if (role === 'teacher') {
+      const [[teacherRow]] = await pool.query(
+        `SELECT assigned_classes FROM users WHERE id = ? AND school_id = ? AND deleted_at IS NULL LIMIT 1`,
+        [userId, schoolId]
+      );
+      const rawAssigned = String(teacherRow?.assigned_classes || '').trim();
+      if (rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) {
+        const tokens = rawAssigned
+          .split(',')
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+        students = students.filter((s) => {
+          if (Number(s.class_teacher_id) === Number(userId)) return true;
+          const cName = String(s.class_name || '').trim().toLowerCase();
+          const cStripped = cName.replace(/^grade\s+/i, '');
+          return tokens.some((tok) => {
+            const tStripped = tok.replace(/^grade\s+/i, '');
+            return (
+              cName === tok ||
+              cName.startsWith(`${tok} `) ||
+              cName.startsWith(`${tok}(`) ||
+              cStripped === tStripped ||
+              cStripped.startsWith(`${tStripped} `) ||
+              cStripped.startsWith(`${tStripped}(`)
+            );
+          });
+        });
+      }
+    }
+
     res.json({ success: true, students });
   } catch (error) {
     next(error);
