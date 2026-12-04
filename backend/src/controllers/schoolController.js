@@ -6,7 +6,7 @@ const { sendSchoolProvisionedEmail } = require('../utils/emailService');
 const getCurrentSchool = async (req, res, next) => {
   try {
     const [schools] = await pool.query(
-      `SELECT id, school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto, active_term, created_at
+      `SELECT id, school_name, address, phone, school_email, messaging_number, logo_url, theme_color, motto, active_term, COALESCE(whatsapp_paused, 1) AS whatsapp_paused, created_at
        FROM schools
        WHERE id = ? AND deleted_at IS NULL`,
       [req.user.school_id]
@@ -255,11 +255,36 @@ const deleteSchoolById = async (req, res, next) => {
   }
 };
 
+// PATCH /api/schools/whatsapp-status (Super Admin Only)
+const toggleWhatsAppStatus = async (req, res, next) => {
+  try {
+    const schoolId = req.user.school_id;
+    const { whatsapp_paused } = req.body;
+    const pausedVal = whatsapp_paused === false || whatsapp_paused === 0 ? 0 : 1;
+
+    await pool.query(
+      `UPDATE schools SET whatsapp_paused = ? WHERE id = ? AND deleted_at IS NULL`,
+      [pausedVal, schoolId]
+    );
+
+    res.json({
+      success: true,
+      whatsapp_paused: Boolean(pausedVal),
+      message: pausedVal
+        ? 'WhatsApp messaging is now Paused / Scheduled Later.'
+        : 'WhatsApp messaging is now Active.'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getCurrentSchool,
   updateCurrentSchool,
   getAllSchools,
   createSchool,
   updateSchoolById,
-  deleteSchoolById
+  deleteSchoolById,
+  toggleWhatsAppStatus
 };

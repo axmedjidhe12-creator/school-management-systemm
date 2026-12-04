@@ -118,7 +118,8 @@ const recordBatchAttendance = async (req, res, next) => {
           admission_no: student.admission_no,
           phone: student.phone,
           message: `Ogeysiis Maqnaansho: Ardayga ${student.full_name} (${student.admission_no}) maanta oo ah ${date} wuu ka maqnaa iskuulka.`
-        }))
+        })),
+        { schoolId }
       );
     }
 

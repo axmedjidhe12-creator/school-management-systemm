@@ -17,6 +17,7 @@ const getLetterGrade = (score) => {
 
 export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [], students = [] }) => {
   const [exams, setExams] = useState([]);
+  const [rankings, setRankings] = useState({});
   const [loading, setLoading] = useState(true);
   const [termFilter, setTermFilter] = useState(schoolInfo?.active_term || 'Term 1 - 2026');
   const [classFilter, setClassFilter] = useState('');
@@ -29,12 +30,21 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
       const res = await apiRequest('/exams');
       if (res.success) {
         setExams(res.exams || []);
+        setRankings(res.rankings || {});
       }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const getRankInfo = (row) => {
+    const info = rankings[`${row?.term || ''}__${row?.student_id || ''}`];
+    return {
+      sectionRank: info?.section_rank ? `${info.section_rank} / ${info.section_total}` : 'Pending / —',
+      gradeRank: info?.grade_rank ? `${info.grade_rank} / ${info.grade_total}` : 'Pending / —'
+    };
   };
 
   useEffect(() => {
@@ -132,10 +142,11 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
       ['Term', meta.term || termFilter || 'All Terms', 'Export Date', new Date().toLocaleString()],
       ...(meta.className ? [['Class', meta.className, 'Subject', meta.subject || 'All', 'Teacher', meta.teacher || 'All']] : []),
       [],
-      ['#', 'Student Name', 'Admission No', 'Phone Number', 'Class', 'Subject', 'Term', 'Exam 1 / 20', 'Exam 2 / 20', 'Book Eval / 10', 'Final / 50', 'Total / 100', 'Grade', 'Remarks']
+      ['#', 'Student Name', 'Admission No', 'Phone Number', 'Class', 'Subject', 'Term', 'Exam 1 / 20', 'Exam 2 / 20', 'Book Eval / 10', 'Final / 50', 'Total / 100', 'Grade', 'Section Rank', 'Grade Rank', 'Remarks']
     ];
 
     rows.forEach((r, idx) => {
+      const rk = getRankInfo(r);
       aoa.push([
         idx + 1,
         r.student_name || '',
@@ -150,6 +161,8 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
         r.final_marks ?? '',
         r.points ?? '',
         getLetterGrade(r.points),
+        rk.sectionRank,
+        rk.gradeRank,
         r.remarks || ''
       ]);
     });
@@ -158,7 +171,7 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
     ws['!cols'] = [
       { wch: 5 }, { wch: 24 }, { wch: 15 }, { wch: 16 }, { wch: 18 },
       { wch: 14 }, { wch: 14 }, { wch: 11 }, { wch: 11 }, { wch: 13 },
-      { wch: 11 }, { wch: 11 }, { wch: 8 }, { wch: 26 }
+      { wch: 11 }, { wch: 11 }, { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 26 }
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Teacher Grades');
@@ -167,19 +180,20 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
   };
 
   const exportFilteredCSV = () => {
-    const headers = ['#', 'Student Name', 'Admission No', 'Phone Number', 'Class', 'Subject', 'Term', 'Exam 1/20', 'Exam 2/20', 'Book/10', 'Final/50', 'Total/100', 'Grade', 'Remarks'];
+    const headers = ['#', 'Student Name', 'Admission No', 'Phone Number', 'Class', 'Subject', 'Term', 'Exam 1/20', 'Exam 2/20', 'Book/10', 'Final/50', 'Total/100', 'Grade', 'Section Rank', 'Grade Rank', 'Remarks'];
     const lines = [
       headers.join(','),
-      ...filteredExams.map((r, i) =>
-        [
+      ...filteredExams.map((r, i) => {
+        const rk = getRankInfo(r);
+        return [
           i + 1, r.student_name, r.admission_no, r.student_phone || '', r.class_name,
           r.subject, r.term, r.exam1_marks ?? '', r.exam2_marks ?? '',
           r.book_evaluation ?? '', r.final_marks ?? '', r.points ?? '',
-          getLetterGrade(r.points), r.remarks || ''
+          getLetterGrade(r.points), rk.sectionRank, rk.gradeRank, r.remarks || ''
         ]
           .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
-          .join(',')
-      )
+          .join(',');
+      })
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -222,11 +236,15 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
               printTableReport({
                 title: `${schoolInfo?.school_name || 'SOMclass'} — Teacher Grades Report`,
                 subtitle: `Term: ${termFilter || 'All Terms'} • Total Records: ${filteredExams.length}`,
-                columns: ['#', 'Student', 'Admission No', 'Class', 'Subject', 'Term', 'E1/20', 'E2/20', 'Book/10', 'Final/50', 'Total/100', 'Grade'],
-                rows: filteredExams.map((r, i) => [
-                  i + 1, r.student_name, r.admission_no, r.class_name, r.subject, r.term,
-                  r.exam1_marks ?? '-', r.exam2_marks ?? '-', r.book_evaluation ?? '-', r.final_marks ?? '-', r.points ?? '-', getLetterGrade(r.points)
-                ])
+                columns: ['#', 'Student', 'Admission No', 'Class', 'Subject', 'Term', 'E1/20', 'E2/20', 'Book/10', 'Final/50', 'Total/100', 'Grade', 'Section Rank', 'Grade Rank'],
+                rows: filteredExams.map((r, i) => {
+                  const rk = getRankInfo(r);
+                  return [
+                    i + 1, r.student_name, r.admission_no, r.class_name, r.subject, r.term,
+                    r.exam1_marks ?? '-', r.exam2_marks ?? '-', r.book_evaluation ?? '-', r.final_marks ?? '-', r.points ?? '-', getLetterGrade(r.points),
+                    rk.sectionRank, rk.gradeRank
+                  ];
+                })
               })
             }
             disabled={filteredExams.length === 0}
@@ -352,14 +370,18 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
               <th>Final/50</th>
               <th>Total/100</th>
               <th>Grade</th>
+              <th>Section Rank</th>
+              <th>Grade Rank</th>
               <th>Remarks</th>
             </tr>
           </thead>
           <tbody>
             {filteredExams.length === 0 ? (
-              <tr><td colSpan="12" style={{ textAlign: 'center', padding: '18px', color: 'var(--text-muted)' }}>No grade records found.</td></tr>
+              <tr><td colSpan="14" style={{ textAlign: 'center', padding: '18px', color: 'var(--text-muted)' }}>No grade records found.</td></tr>
             ) : (
-              filteredExams.slice(0, 250).map((r, idx) => (
+              filteredExams.slice(0, 250).map((r, idx) => {
+                const rk = getRankInfo(r);
+                return (
                 <tr key={r.id}>
                   <td>{idx + 1}</td>
                   <td><strong style={{ whiteSpace: 'nowrap' }}>{r.student_name}</strong></td>
@@ -372,11 +394,14 @@ export const AdminTeacherGradesTab = ({ schoolInfo, classes = [], teachers = [],
                   <td>{r.final_marks ?? '-'}</td>
                   <td><strong>{r.points}</strong></td>
                   <td><span className="badge badge-paid">{getLetterGrade(r.points)}</span></td>
+                  <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{rk.sectionRank}</td>
+                  <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{rk.gradeRank}</td>
                   <td style={{ maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.remarks || ''}>
                     {r.remarks || '—'}
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

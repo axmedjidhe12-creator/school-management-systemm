@@ -126,15 +126,18 @@ const recordFeePayment = async (req, res, next) => {
         });
       }
 
-      whatsappQueue = await dispatchPhoneNotifications([
-        {
-          student_id: fee.student_id,
-          student_name: fee.student_name,
-          admission_no: fee.admission_no,
-          phone: fee.student_phone,
-          message: `Rasiidka Lacag Bixinta: Ardayga ${fee.student_name} (${fee.admission_no}) waxaa laga qabtay ${Number(payment_amount).toFixed(2)} Birr. Wadarta la bixiyay: ${newPaid.toFixed(2)} Birr, Haraaga: ${newBalance.toFixed(2)} Birr (${newStatus.toUpperCase()}).`
-        }
-      ]);
+      whatsappQueue = await dispatchPhoneNotifications(
+        [
+          {
+            student_id: fee.student_id,
+            student_name: fee.student_name,
+            admission_no: fee.admission_no,
+            phone: fee.student_phone,
+            message: `Rasiidka Lacag Bixinta: Ardayga ${fee.student_name} (${fee.admission_no}) waxaa laga qabtay ${Number(payment_amount).toFixed(2)} Birr. Wadarta la bixiyay: ${newPaid.toFixed(2)} Birr, Haraaga: ${newBalance.toFixed(2)} Birr (${newStatus.toUpperCase()}).`
+          }
+        ],
+        { schoolId }
+      );
     }
 
     res.json({

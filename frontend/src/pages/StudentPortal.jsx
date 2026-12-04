@@ -7,6 +7,8 @@ import { Award, CalendarCheck, Banknote, CheckCircle2, AlertTriangle, Clock, Pri
 export const StudentPortal = () => {
   const { user } = useAuth();
   const [exams, setExams] = useState([]);
+  const [rankings, setRankings] = useState({});
+  const [selectedTerm, setSelectedTerm] = useState('');
   const [attendance, setAttendance] = useState([]);
   const [fees, setFees] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +22,13 @@ export const StudentPortal = () => {
           apiRequest('/fees')
         ]);
 
-        if (examRes.success) setExams(examRes.exams);
+        if (examRes.success) {
+          const loadedExams = examRes.exams || [];
+          setExams(loadedExams);
+          setRankings(examRes.rankings || {});
+          const firstTerm = loadedExams.length > 0 ? loadedExams[0].term : 'Term 1 - 2026';
+          setSelectedTerm(firstTerm);
+        }
         if (attRes.success) setAttendance(attRes.attendance);
         if (feeRes.success) setFees(feeRes.fees);
       } catch (err) {
@@ -32,11 +40,18 @@ export const StudentPortal = () => {
     loadStudentData();
   }, []);
 
+  const availableTerms = Array.from(new Set(exams.map((e) => e.term).filter(Boolean)));
+  const activeTerm = selectedTerm || availableTerms[0] || 'Term 1 - 2026';
+  const termExams = availableTerms.length > 0 ? exams.filter((e) => e.term === activeTerm) : exams;
+  const studentRankInfo = rankings[`${activeTerm}__${user.student_id}`] || null;
+
   const feeRecord = fees.length > 0 ? fees[0] : null;
 
-  // Calculate Academic Average
-  const averagePoints = exams.length > 0
-    ? (exams.reduce((acc, curr) => acc + Number(curr.points), 0) / exams.length).toFixed(1)
+  // Calculate Academic Average safely (0-error safeguard)
+  const validScores = termExams.map((e) => Number(e.points)).filter((n) => Number.isFinite(n));
+  const totalPoints = validScores.reduce((acc, curr) => acc + curr, 0);
+  const averagePoints = validScores.length > 0
+    ? (totalPoints / validScores.length).toFixed(1)
     : 'N/A';
 
   // Attendance stats
@@ -72,8 +87,26 @@ export const StudentPortal = () => {
             <Award size={24} />
           </div>
           <div>
-            <div className="stat-title">Subjects Evaluated</div>
-            <div className="stat-value">{exams.length}</div>
+            <div className="stat-title">Kaalinta Section-ka ({user.class_name || 'Section'})</div>
+            <div className="stat-value">
+              {studentRankInfo?.section_rank
+                ? `${studentRankInfo.section_rank} / ${studentRankInfo.section_total}`
+                : 'Pending / —'}
+            </div>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon" style={{ background: '#ede9fe', color: '#6d28d9' }}>
+            <Award size={24} />
+          </div>
+          <div>
+            <div className="stat-title">Kaalinta Grade-ka ({studentRankInfo?.grade_level || 'Grade'})</div>
+            <div className="stat-value">
+              {studentRankInfo?.grade_rank
+                ? `${studentRankInfo.grade_rank} / ${studentRankInfo.grade_total}`
+                : 'Pending / —'}
+            </div>
           </div>
         </div>
 
@@ -116,17 +149,36 @@ export const StudentPortal = () => {
       {/* Section 1: Academic Performance & Exam Points */}
       <div className="content-card">
         <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
-          <h3 className="card-title">Exam Points & Performance Evaluations</h3>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div>
+            <h3 className="card-title">Exam Points & Performance Evaluations</h3>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+              Total ({activeTerm}): <strong>{totalPoints.toFixed(1)}</strong> • Average: <strong>{averagePoints}</strong>
+              {' '}• Section Rank: <strong>{studentRankInfo?.section_rank ? `${studentRankInfo.section_rank} / ${studentRankInfo.section_total}` : 'Pending / —'}</strong>
+              {' '}• Grade Rank: <strong>{studentRankInfo?.grade_rank ? `${studentRankInfo.grade_rank} / ${studentRankInfo.grade_total}` : 'Pending / —'}</strong>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {availableTerms.length > 0 && (
+              <select
+                className="form-control"
+                style={{ width: 'auto', minWidth: '150px', padding: '6px 10px', fontSize: '0.85rem' }}
+                value={activeTerm}
+                onChange={(e) => setSelectedTerm(e.target.value)}
+              >
+                {availableTerms.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               className="btn btn-outline btn-sm"
               onClick={() =>
                 printTableReport({
-                  title: `${user.full_name} — Academic Exam Report`,
-                  subtitle: `Admission No: ${user.admission_no || '-'} • Class: ${user.class_name || '-'}`,
+                  title: `${user.full_name} — Academic Exam Report (${activeTerm})`,
+                  subtitle: `Admission No: ${user.admission_no || '-'} • Class: ${user.class_name || '-'} • Section Rank: ${studentRankInfo?.section_rank ? `${studentRankInfo.section_rank}/${studentRankInfo.section_total}` : 'Pending'} • Grade Rank: ${studentRankInfo?.grade_rank ? `${studentRankInfo.grade_rank}/${studentRankInfo.grade_total}` : 'Pending'}`,
                   columns: ['#', 'Subject', 'Term', 'Exam 1 (20)', 'Exam 2 (20)', 'Book Eval (10)', 'Final (50)', 'Total / 100', 'Remarks'],
-                  rows: exams.map((ex, i) => [
+                  rows: termExams.map((ex, i) => [
                     i + 1,
                     ex.subject,
                     ex.term,
@@ -160,10 +212,10 @@ export const StudentPortal = () => {
               </tr>
             </thead>
             <tbody>
-              {exams.length === 0 ? (
+              {termExams.length === 0 ? (
                 <tr><td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No exam marks recorded yet.</td></tr>
               ) : (
-                exams.map((ex) => (
+                termExams.map((ex) => (
                   <tr key={ex.id}>
                     <td><strong>{ex.subject}</strong></td>
                     <td>{ex.term}</td>

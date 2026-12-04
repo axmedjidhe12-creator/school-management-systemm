@@ -22,18 +22,21 @@ export const WhatsAppDispatchModal = ({ isOpen, onClose, title = 'WhatsApp Notif
   };
 
   const sentCount = Object.keys(sentIds).length;
-  const sendableCount = queue.filter((q) => q.wa_link).length;
+  const sendableCount = queue.filter((q) => q.wa_link && !q.paused).length;
+  const isPaused = queue.some((q) => q.paused || q.status === 'paused');
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-box" style={{ maxWidth: '760px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <MessageCircle size={20} color="#16a34a" />
+            <MessageCircle size={20} color={isPaused ? '#d97706' : '#16a34a'} />
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>{title}</h3>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                {sendableCount} student(s) with phone numbers • {sentCount} sent
+                {isPaused
+                  ? 'WhatsApp: Paused / Scheduled Later — Farriimaha WhatsApp hadda waa la hakiyay (Admin Settings).'
+                  : `${sendableCount} student(s) with phone numbers • ${sentCount} sent`}
               </div>
             </div>
           </div>
@@ -41,6 +44,21 @@ export const WhatsAppDispatchModal = ({ isOpen, onClose, title = 'WhatsApp Notif
             <X size={15} />
           </button>
         </div>
+
+        {isPaused && (
+          <div style={{
+            background: '#fffbeb',
+            border: '1px solid #fcd34d',
+            color: '#92400e',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            fontSize: '0.84rem',
+            marginBottom: '12px',
+            fontWeight: 600
+          }}>
+            WhatsApp: Paused / Scheduled Later — Dirista farriimaha WhatsApp si ku-meel-gaar ah ayaa loo hakiyay. Xogta ardayda iyo diiwaanku way kaydsan yihiin.
+          </div>
+        )}
 
         <div className="table-responsive" style={{ maxHeight: '360px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '8px' }}>
           <table>
@@ -78,7 +96,11 @@ export const WhatsAppDispatchModal = ({ isOpen, onClose, title = 'WhatsApp Notif
                         {item.message}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        {!item.wa_link ? (
+                        {item.paused || item.status === 'paused' ? (
+                          <span className="badge" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
+                            Paused
+                          </span>
+                        ) : !item.wa_link ? (
                           <span className="badge badge-unpaid" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <PhoneOff size={12} /> No Phone
                           </span>

@@ -60,32 +60,59 @@ const initDatabase = async () => {
       }
     }
 
-    // 4️⃣ Ensure every active school has Grade 1..12 with Sections A, B, C
+    // 4️⃣ Ensure every unconfigured school with 0 classes gets default Grade 1..12 with Sections A, B, C
+    const [classCapCol] = await pool.query(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'classes'
+         AND COLUMN_NAME = 'capacity'`
+    );
+    if (classCapCol.length === 0) {
+      await pool.query(`ALTER TABLE classes ADD COLUMN capacity INT NOT NULL DEFAULT 40 AFTER teacher_id`);
+      console.log('✅ Added column classes.capacity');
+    }
+
+    const [schoolCfgCols] = await pool.query(
+      `SELECT COLUMN_NAME
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'schools'
+         AND COLUMN_NAME IN ('whatsapp_paused', 'grade_structure_configured')`
+    );
+    const existingSchoolCfg = new Set(schoolCfgCols.map((c) => c.COLUMN_NAME));
+    if (!existingSchoolCfg.has('whatsapp_paused')) {
+      await pool.query(`ALTER TABLE schools ADD COLUMN whatsapp_paused TINYINT(1) NOT NULL DEFAULT 1 AFTER active_term`);
+      console.log('✅ Added column schools.whatsapp_paused');
+    }
+    if (!existingSchoolCfg.has('grade_structure_configured')) {
+      await pool.query(`ALTER TABLE schools ADD COLUMN grade_structure_configured TINYINT(1) NOT NULL DEFAULT 0 AFTER whatsapp_paused`);
+      console.log('✅ Added column schools.grade_structure_configured');
+    }
+
     const [activeSchools] = await pool.query(
-      `SELECT id FROM schools WHERE deleted_at IS NULL`
+      `SELECT id, grade_structure_configured FROM schools WHERE deleted_at IS NULL`
     );
     const sections = ['A', 'B', 'C'];
 
     for (const school of activeSchools) {
+      if (Number(school.grade_structure_configured) === 1) continue;
       const [existingClasses] = await pool.query(
         `SELECT class_name FROM classes WHERE school_id = ? AND deleted_at IS NULL`,
         [school.id]
       );
-      const existingNames = new Set(existingClasses.map((c) => c.class_name.trim().toLowerCase()));
+      if (existingClasses.length > 0) continue;
 
       const toInsert = [];
       for (let grade = 1; grade <= 12; grade++) {
         for (const sec of sections) {
-          const name = `Grade ${grade}-${sec}`;
-          if (!existingNames.has(name.toLowerCase())) {
-            toInsert.push([school.id, name, null]);
-          }
+          toInsert.push([school.id, `Grade ${grade}-${sec}`, null, 40]);
         }
       }
 
       if (toInsert.length > 0) {
         await pool.query(
-          `INSERT INTO classes (school_id, class_name, teacher_id) VALUES ?`,
+          `INSERT INTO classes (school_id, class_name, teacher_id, capacity) VALUES ?`,
           [toInsert]
         );
         console.log(`✅ Seeded ${toInsert.length} grade sections for school_id=${school.id}`);

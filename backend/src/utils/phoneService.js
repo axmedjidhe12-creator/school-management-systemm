@@ -1,6 +1,9 @@
+const pool = require('../config/db');
+
 /**
  * Per-student phone formatting & individualized WhatsApp / SMS dispatch helper.
  * Supports zero-cost wa.me links and optional API/SMS auto-loop via .env.
+ * Respects per-school whatsapp_paused flag so messaging can be paused/resumed cleanly.
  */
 
 const normalizePhone = (rawPhone = '') => {
@@ -23,15 +26,34 @@ const buildWhatsAppLink = (phone, message) => {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 };
 
+const isWhatsAppPaused = async (schoolId) => {
+  if (!schoolId) return true;
+  try {
+    const [rows] = await pool.query(
+      `SELECT whatsapp_paused FROM schools WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+      [schoolId]
+    );
+    if (rows.length === 0) return true;
+    return Number(rows[0].whatsapp_paused) !== 0;
+  } catch (err) {
+    return true;
+  }
+};
+
 /**
  * Builds individualized per-student dispatch items.
+ * If school's whatsapp_paused is true, returns paused items without sending.
  * If WHATSAPP_API_URL or SMS_API_URL is configured in .env, dispatches automatically in a loop.
  * Otherwise returns the queue for zero-cost one-by-one wa.me sending on the frontend.
  */
-const dispatchPhoneNotifications = async (items = []) => {
+const dispatchPhoneNotifications = async (items = [], options = {}) => {
+  const paused = options.paused !== undefined
+    ? Boolean(options.paused)
+    : await isWhatsAppPaused(options.schoolId);
+
   const queue = items.map((item) => {
     const formattedPhone = normalizePhone(item.phone);
-    const waLink = buildWhatsAppLink(formattedPhone, item.message);
+    const waLink = paused ? null : buildWhatsAppLink(formattedPhone, item.message);
     return {
       student_id: item.student_id || null,
       student_name: item.student_name || 'Student',
@@ -39,9 +61,14 @@ const dispatchPhoneNotifications = async (items = []) => {
       phone: formattedPhone,
       message: item.message,
       wa_link: waLink,
-      status: waLink ? 'pending' : 'no_phone'
+      paused,
+      status: paused ? 'paused' : (waLink ? 'pending' : 'no_phone')
     };
   });
+
+  if (paused) {
+    return queue;
+  }
 
   const apiUrl = process.env.WHATSAPP_API_URL || process.env.SMS_API_URL;
   const apiToken = process.env.WHATSAPP_API_TOKEN || process.env.SMS_API_TOKEN;
@@ -77,5 +104,6 @@ const dispatchPhoneNotifications = async (items = []) => {
 module.exports = {
   normalizePhone,
   buildWhatsAppLink,
+  isWhatsAppPaused,
   dispatchPhoneNotifications
 };

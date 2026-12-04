@@ -45,6 +45,168 @@ const parseExamMarks = (item = {}) => {
   };
 };
 
+const extractGradeLevel = (className = '') => {
+  const clean = String(className || '').trim();
+  if (!clean) return 'Unassigned';
+  const gradeMatch = clean.match(/^(Grade\s+\d+)\b/i);
+  if (gradeMatch) return gradeMatch[1].replace(/\s+/g, ' ').replace(/^grade/i, 'Grade');
+  const lastDash = clean.lastIndexOf('-');
+  if (lastDash > 0) return clean.slice(0, lastDash).trim();
+  return clean;
+};
+
+const applyCompetitionRanking = (items = []) => {
+  const sorted = [...items].sort((a, b) => {
+    const diff = Number(b.total_points || 0) - Number(a.total_points || 0);
+    if (Math.abs(diff) > 0.0001) return diff;
+    return Number(b.average_points || 0) - Number(a.average_points || 0);
+  });
+  let currentRank = 0;
+  let lastScore = null;
+  sorted.forEach((item, idx) => {
+    const score = Number((Number(item.total_points) || 0).toFixed(2));
+    if (lastScore === null || score < lastScore) {
+      currentRank = idx + 1;
+      lastScore = score;
+    }
+    item.rank = currentRank;
+  });
+  return sorted;
+};
+
+/**
+ * Computes Section Rank (Kaalinta Section-ka) and Overall Grade Rank (Kaalinta Grade-ka)
+ * per (term, student_id) using Standard Competition Ranking (1, 2, 2, 4).
+ * 100% crash-free: handles 0 grades, missing subjects, and division-by-zero safely.
+ */
+const computeSchoolRankings = async (schoolId, termFilter = null, restrictStudentId = null) => {
+  const [studentRows] = await pool.query(
+    `SELECT st.id AS student_id, st.class_id, c.class_name
+     FROM students st
+     JOIN classes c ON c.id = st.class_id AND c.deleted_at IS NULL
+     WHERE st.school_id = ? AND st.deleted_at IS NULL`,
+    [schoolId]
+  );
+
+  const studentMeta = new Map();
+  const sectionTotals = new Map();
+  const gradeTotals = new Map();
+
+  for (const s of studentRows) {
+    const sid = Number(s.student_id);
+    const cid = Number(s.class_id);
+    const gradeLevel = extractGradeLevel(s.class_name);
+    studentMeta.set(sid, { student_id: sid, class_id: cid, class_name: s.class_name, grade_level: gradeLevel });
+    sectionTotals.set(cid, (sectionTotals.get(cid) || 0) + 1);
+    gradeTotals.set(gradeLevel, (gradeTotals.get(gradeLevel) || 0) + 1);
+  }
+
+  let examSql = `
+    SELECT e.student_id, e.term, e.points
+    FROM exams_performance e
+    JOIN students st ON st.id = e.student_id AND st.deleted_at IS NULL
+    WHERE e.school_id = ? AND e.deleted_at IS NULL
+  `;
+  const examParams = [schoolId];
+  if (termFilter) {
+    examSql += ` AND e.term = ?`;
+    examParams.push(termFilter);
+  }
+  const [examRows] = await pool.query(examSql, examParams);
+
+  // Aggregate per term -> student_id
+  const termAgg = new Map();
+  for (const row of examRows) {
+    const sid = Number(row.student_id);
+    const term = String(row.term || '').trim();
+    if (!term || !studentMeta.has(sid)) continue;
+    const pts = Number(row.points);
+    if (!Number.isFinite(pts)) continue;
+
+    if (!termAgg.has(term)) termAgg.set(term, new Map());
+    const stuMap = termAgg.get(term);
+    if (!stuMap.has(sid)) {
+      stuMap.set(sid, { student_id: sid, total_points: 0, subjects_count: 0 });
+    }
+    const entry = stuMap.get(sid);
+    entry.total_points = Number((entry.total_points + pts).toFixed(2));
+    entry.subjects_count += 1;
+  }
+
+  const rankings = {};
+
+  for (const [term, stuMap] of termAgg.entries()) {
+    const bySection = new Map();
+    const byGrade = new Map();
+
+    for (const entry of stuMap.values()) {
+      const meta = studentMeta.get(entry.student_id);
+      if (!meta || entry.subjects_count <= 0) continue;
+      const avg = Number((entry.total_points / entry.subjects_count).toFixed(2));
+      const base = {
+        student_id: entry.student_id,
+        class_id: meta.class_id,
+        class_name: meta.class_name,
+        grade_level: meta.grade_level,
+        total_points: entry.total_points,
+        average_points: avg,
+        subjects_count: entry.subjects_count
+      };
+
+      if (!bySection.has(meta.class_id)) bySection.set(meta.class_id, []);
+      bySection.get(meta.class_id).push({ ...base });
+
+      if (!byGrade.has(meta.grade_level)) byGrade.set(meta.grade_level, []);
+      byGrade.get(meta.grade_level).push({ ...base });
+    }
+
+    const secRankMap = new Map();
+    for (const [cid, list] of bySection.entries()) {
+      const ranked = applyCompetitionRanking(list);
+      const totalInSec = sectionTotals.get(cid) || ranked.length;
+      ranked.forEach((r) => {
+        secRankMap.set(r.student_id, { rank: r.rank, total: totalInSec });
+      });
+    }
+
+    const gradeRankMap = new Map();
+    for (const [gLevel, list] of byGrade.entries()) {
+      const ranked = applyCompetitionRanking(list);
+      const totalInGrade = gradeTotals.get(gLevel) || ranked.length;
+      ranked.forEach((r) => {
+        gradeRankMap.set(r.student_id, { rank: r.rank, total: totalInGrade });
+      });
+    }
+
+    for (const [sid, meta] of studentMeta.entries()) {
+      if (restrictStudentId && Number(restrictStudentId) !== sid) continue;
+      const agg = stuMap.get(sid);
+      const secInfo = secRankMap.get(sid);
+      const grdInfo = gradeRankMap.get(sid);
+      const count = agg ? agg.subjects_count : 0;
+      const totalPts = agg ? agg.total_points : 0;
+      const avgPts = count > 0 ? Number((totalPts / count).toFixed(2)) : 0;
+
+      rankings[`${term}__${sid}`] = {
+        term,
+        student_id: sid,
+        class_id: meta.class_id,
+        class_name: meta.class_name,
+        grade_level: meta.grade_level,
+        subjects_count: count,
+        total_points: totalPts,
+        average_points: avgPts,
+        section_rank: secInfo ? secInfo.rank : null,
+        section_total: sectionTotals.get(meta.class_id) || 0,
+        grade_rank: grdInfo ? grdInfo.rank : null,
+        grade_total: gradeTotals.get(meta.grade_level) || 0
+      };
+    }
+  }
+
+  return rankings;
+};
+
 // GET /api/exams
 const getExams = async (req, res, next) => {
   try {
@@ -97,7 +259,9 @@ const getExams = async (req, res, next) => {
     query += ` ORDER BY e.id DESC`;
 
     const [exams] = await pool.query(query, params);
-    res.json({ success: true, exams });
+    const restrictSid = req.user.role === 'student' ? req.user.student_id : null;
+    const rankings = await computeSchoolRankings(schoolId, term || null, restrictSid);
+    res.json({ success: true, exams, rankings });
   } catch (error) {
     next(error);
   }
@@ -285,7 +449,7 @@ const recordBatchExams = async (req, res, next) => {
         });
       }
 
-      whatsappQueue = await dispatchPhoneNotifications(phoneItems);
+      whatsappQueue = await dispatchPhoneNotifications(phoneItems, { schoolId });
 
       (async () => {
         try {

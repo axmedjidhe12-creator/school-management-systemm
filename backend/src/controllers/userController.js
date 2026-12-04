@@ -471,19 +471,19 @@ const MAX_STUDENTS_PER_SECTION = 40;
 const extractGradePrefix = (className = '') => {
   const gradeMatch = className.trim().match(/^(Grade\s+\d+)\b/i);
   if (gradeMatch) return gradeMatch[1].toLowerCase();
-  const dashIdx = className.indexOf('-');
-  if (dashIdx > 0) return className.slice(0, dashIdx).trim().toLowerCase();
+  const lastDash = className.lastIndexOf('-');
+  if (lastDash > 0) return className.slice(0, lastDash).trim().toLowerCase();
   return null;
 };
 
 /**
- * Ensures a section never exceeds MAX_STUDENTS_PER_SECTION (40).
+ * Ensures a section never exceeds its configured capacity (default 40).
  * If the requested section is full, automatically finds the next section
- * in the same grade with < 40 students.
+ * in the same grade with < capacity students.
  */
-const resolveAvailableSection = async (connection, schoolId, requestedClassId, currentStudentClassId = null) => {
+const resolveAvailableSection = async (connection, schoolId, requestedClassId, currentStudentClassId = null, allowOverCapacity = false) => {
   const [targetRows] = await connection.query(
-    `SELECT id, class_name FROM classes WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
+    `SELECT id, class_name, COALESCE(capacity, 40) AS capacity FROM classes WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
     [requestedClassId, schoolId]
   );
 
@@ -494,10 +494,11 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
   }
 
   const targetClass = targetRows[0];
+  const targetCapacity = Math.max(1, Number(targetClass.capacity) || MAX_STUDENTS_PER_SECTION);
 
   // If updating a student and keeping them in their current class, allow it
   if (currentStudentClassId && Number(currentStudentClassId) === Number(targetClass.id)) {
-    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null };
+    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null, capacity: targetCapacity };
   }
 
   const [[countRow]] = await connection.query(
@@ -505,15 +506,15 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
     [targetClass.id, schoolId]
   );
 
-  if (Number(countRow.cnt) < MAX_STUDENTS_PER_SECTION) {
-    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null };
+  if (allowOverCapacity || Number(countRow.cnt) < targetCapacity) {
+    return { classId: targetClass.id, className: targetClass.class_name, rolledOver: false, fromClassName: null, capacity: targetCapacity };
   }
 
-  // Target section is full (>= 40); search next section in the same grade
+  // Target section is full (>= targetCapacity); search next section in the same grade
   const gradePrefix = extractGradePrefix(targetClass.class_name);
   if (gradePrefix) {
     const [allClasses] = await connection.query(
-      `SELECT c.id, c.class_name,
+      `SELECT c.id, c.class_name, COALESCE(c.capacity, 40) AS capacity,
               (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.school_id = ? AND s.deleted_at IS NULL) AS student_count
        FROM classes c
        WHERE c.school_id = ? AND c.deleted_at IS NULL
@@ -528,22 +529,24 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
         ? [...sameGrade.slice(currentIdx + 1), ...sameGrade.slice(0, currentIdx)]
         : sameGrade;
 
-    const nextOpen = orderedCandidates.find(
-      (c) => Number(c.id) !== Number(targetClass.id) && Number(c.student_count) < MAX_STUDENTS_PER_SECTION
-    );
+    const nextOpen = orderedCandidates.find((c) => {
+      const cap = Math.max(1, Number(c.capacity) || MAX_STUDENTS_PER_SECTION);
+      return Number(c.id) !== Number(targetClass.id) && Number(c.student_count) < cap;
+    });
 
     if (nextOpen) {
       return {
         classId: nextOpen.id,
         className: nextOpen.class_name,
         rolledOver: true,
-        fromClassName: targetClass.class_name
+        fromClassName: targetClass.class_name,
+        capacity: Math.max(1, Number(nextOpen.capacity) || MAX_STUDENTS_PER_SECTION)
       };
     }
   }
 
   const fullErr = new Error(
-    `Section "${targetClass.class_name}" wuu buuxsamay (${MAX_STUDENTS_PER_SECTION} arday), mana jiro section kale oo bannaan. Fadlan abuur section cusub.`
+    `Section "${targetClass.class_name}" wuu buuxsamay (${targetCapacity}/${targetCapacity} arday), mana jiro section kale oo bannaan. Fadlan abuur section cusub ama kordhi xadka (capacity).`
   );
   fullErr.statusCode = 400;
   throw fullErr;
@@ -554,14 +557,14 @@ const resolveAvailableSection = async (connection, schoolId, requestedClassId, c
  * Enforces the 40-student cap per section and initializes the tuition fee record.
  */
 const enrollSingleStudent = async (connection, schoolId, payload) => {
-  const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = payload;
+  const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone, allow_over_capacity } = payload;
   const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
   const cleanAdm = String(admission_no || '').trim();
   const resolvedEmail = email && String(email).trim()
     ? String(email).trim().toLowerCase()
     : `stu_${cleanAdm.toLowerCase().replace(/[^a-z0-9]/g, '')}_${schoolId}@student.local`;
 
-  const resolved = await resolveAvailableSection(connection, schoolId, class_id);
+  const resolved = await resolveAvailableSection(connection, schoolId, class_id, null, Boolean(allow_over_capacity));
 
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(password || 'Password123!', salt);
@@ -600,7 +603,7 @@ const createStudent = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
     const schoolId = req.user.school_id;
-    const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone } = req.body;
+    const { full_name, email, password, class_id, admission_no, tuition_amount, avatar_url, phone, parentPhone, parent_phone, allow_over_capacity } = req.body;
 
     if (!full_name || !class_id || !admission_no) {
       return res.status(400).json({
@@ -618,14 +621,15 @@ const createStudent = async (req, res, next) => {
       admission_no,
       tuition_amount,
       avatar_url,
-      phone: phone || parentPhone || parent_phone || ''
+      phone: phone || parentPhone || parent_phone || '',
+      allow_over_capacity
     });
     await connection.commit();
 
     res.status(201).json({
       success: true,
       message: resolved.rolledOver
-        ? `${resolved.fromClassName} wuu buuxsamay (40/40). Ardayga waxaa si toos ah loo geliyay ${resolved.className}.`
+        ? `${resolved.fromClassName} wuu buuxsamay (${resolved.capacity}/${resolved.capacity}). Ardayga waxaa si toos ah loo geliyay ${resolved.className}.`
         : 'Student account and profile created successfully.',
       studentId,
       userId,
@@ -978,7 +982,7 @@ const updateStudent = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const studentId = req.params.id; // students.id
-    const { full_name, email, class_id, admission_no, avatar_url, phone, parentPhone, parent_phone } = req.body;
+    const { full_name, email, class_id, admission_no, avatar_url, phone, parentPhone, parent_phone, allow_over_capacity } = req.body;
     const formattedPhone = normalizePhone(phone || parentPhone || parent_phone || '') || null;
 
     if (!full_name || !class_id || !admission_no) {
@@ -1001,7 +1005,7 @@ const updateStudent = async (req, res, next) => {
     }
 
     const userId = stuRows[0].user_id;
-    const resolved = await resolveAvailableSection(connection, schoolId, class_id, stuRows[0].class_id);
+    const resolved = await resolveAvailableSection(connection, schoolId, class_id, stuRows[0].class_id, Boolean(allow_over_capacity));
 
     // Update users table
     await connection.query(
@@ -1024,7 +1028,7 @@ const updateStudent = async (req, res, next) => {
     res.json({
       success: true,
       message: resolved.rolledOver
-        ? `${resolved.fromClassName} wuu buuxsamay (40/40). Ardayga waxaa loo wareejiyay ${resolved.className}.`
+        ? `${resolved.fromClassName} wuu buuxsamay (${resolved.capacity}/${resolved.capacity}). Ardayga waxaa loo wareejiyay ${resolved.className}.`
         : 'Student profile updated successfully.',
       assignedClassId: resolved.classId,
       assignedClassName: resolved.className,

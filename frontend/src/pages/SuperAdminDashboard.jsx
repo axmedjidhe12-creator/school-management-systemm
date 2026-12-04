@@ -52,6 +52,22 @@ export const SuperAdminDashboard = () => {
   const [editingClassId, setEditingClassId] = useState(null);
   const [newClassName, setNewClassName] = useState('');
   const [newClassTeacher, setNewClassTeacher] = useState('');
+  const [newClassCapacity, setNewClassCapacity] = useState(40);
+
+  // Principal Grade / Section / Capacity Configurator Modal
+  const [showGradeConfigModal, setShowGradeConfigModal] = useState(false);
+  const [gradeConfigForm, setGradeConfigForm] = useState({
+    preset: '1-12',
+    fromGrade: 1,
+    toGrade: 12,
+    includeKg: false,
+    customGrades: '',
+    sectionsPerGrade: 3,
+    defaultCapacity: 40,
+    updateExistingCapacity: true,
+    removeEmptyUnlisted: false
+  });
+  const [savingGradeConfig, setSavingGradeConfig] = useState(false);
 
   // Teacher Modal (Create / Edit)
   const [showTeacherModal, setShowTeacherModal] = useState(false);
@@ -173,6 +189,7 @@ export const SuperAdminDashboard = () => {
     setEditingClassId(null);
     setNewClassName('');
     setNewClassTeacher('');
+    setNewClassCapacity(40);
     setShowClassModal(true);
   };
 
@@ -180,27 +197,85 @@ export const SuperAdminDashboard = () => {
     setEditingClassId(c.id);
     setNewClassName(c.class_name);
     setNewClassTeacher(c.teacher_id || '');
+    setNewClassCapacity(Number(c.capacity) || 40);
     setShowClassModal(true);
   };
 
   const handleSaveClass = async (e) => {
     e.preventDefault();
     try {
+      const cap = Math.max(1, Math.min(500, Number(newClassCapacity) || 40));
       if (editingClassId) {
         await apiRequest(`/classes/${editingClassId}`, {
           method: 'PUT',
-          body: JSON.stringify({ class_name: newClassName, teacher_id: newClassTeacher || null })
+          body: JSON.stringify({ class_name: newClassName, teacher_id: newClassTeacher || null, capacity: cap })
         });
         showNotification('Class updated successfully.');
       } else {
         await apiRequest('/classes', {
           method: 'POST',
-          body: JSON.stringify({ class_name: newClassName, teacher_id: newClassTeacher || null })
+          body: JSON.stringify({ class_name: newClassName, teacher_id: newClassTeacher || null, capacity: cap })
         });
         showNotification('Class created successfully.');
       }
       setShowClassModal(false);
       loadData();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSaveGradeStructure = async (e) => {
+    e.preventDefault();
+    setSavingGradeConfig(true);
+    try {
+      const grades = [];
+      if (gradeConfigForm.includeKg) {
+        grades.push('KG-1', 'KG-2');
+      }
+      if (gradeConfigForm.preset === 'custom' && gradeConfigForm.customGrades.trim()) {
+        gradeConfigForm.customGrades
+          .split(',')
+          .map((g) => g.trim())
+          .filter(Boolean)
+          .forEach((g) => grades.push(g));
+      } else {
+        const start = Math.max(1, Math.min(12, Number(gradeConfigForm.fromGrade) || 1));
+        const end = Math.max(start, Math.min(12, Number(gradeConfigForm.toGrade) || 12));
+        for (let i = start; i <= end; i++) {
+          grades.push(`Grade ${i}`);
+        }
+      }
+
+      const res = await apiRequest('/classes/configure-structure', {
+        method: 'POST',
+        body: JSON.stringify({
+          grades,
+          sections_per_grade: Number(gradeConfigForm.sectionsPerGrade) || 3,
+          default_capacity: Number(gradeConfigForm.defaultCapacity) || 40,
+          update_existing_capacity: Boolean(gradeConfigForm.updateExistingCapacity),
+          remove_empty_unlisted: Boolean(gradeConfigForm.removeEmptyUnlisted)
+        })
+      });
+      showNotification(res.message || 'Grade structure updated!');
+      setShowGradeConfigModal(false);
+      loadData();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingGradeConfig(false);
+    }
+  };
+
+  const handleToggleWhatsApp = async () => {
+    try {
+      const currentlyPaused = schoolInfo.whatsapp_paused !== false && schoolInfo.whatsapp_paused !== 0;
+      const res = await apiRequest('/schools/whatsapp-status', {
+        method: 'PATCH',
+        body: JSON.stringify({ whatsapp_paused: !currentlyPaused })
+      });
+      setSchoolInfo((prev) => ({ ...prev, whatsapp_paused: res.whatsapp_paused ? 1 : 0 }));
+      showNotification(res.message || 'WhatsApp status updated.');
     } catch (err) {
       alert(err.message);
     }
@@ -728,6 +803,9 @@ export const SuperAdminDashboard = () => {
                   >
                     <Printer size={15} /> Print
                   </button>
+                  <button className="btn btn-outline btn-sm" onClick={() => setShowGradeConfigModal(true)}>
+                    Configure Grades &amp; Capacity
+                  </button>
                   <button className="btn btn-outline btn-sm" onClick={handleSeedStandardGrades}>
                     <Plus size={15} /> Ensure 12 Grades (A/B/C)
                   </button>
@@ -1018,7 +1096,21 @@ export const SuperAdminDashboard = () => {
                         >
                           <td style={{ whiteSpace: 'nowrap' }}><strong>{c.class_name}</strong></td>
                           <td style={{ whiteSpace: 'nowrap' }}>{c.teacher_name || <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-paid" style={{ whiteSpace: 'nowrap' }}>{c.student_count} Students</span></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {(() => {
+                              const cap = Number(c.capacity) || 40;
+                              const cnt = Number(c.student_count || 0);
+                              const isFull = cnt >= cap;
+                              return (
+                                <span
+                                  className={`badge ${isFull ? 'badge-unpaid' : 'badge-paid'}`}
+                                  style={{ whiteSpace: 'nowrap' }}
+                                >
+                                  {cnt} / {cap} {isFull ? '• FULL' : 'Students'}
+                                </span>
+                              );
+                            })()}
+                          </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
                               <button
@@ -1509,12 +1601,26 @@ export const SuperAdminDashboard = () => {
       {activeTab === 'emails' && (
         <div>
           <div className="content-card" style={{ borderTop: '4px solid var(--primary)' }}>
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
               <div>
                 <h3 className="card-title">School Email &amp; Number Messages (Gaar u ah Dugsigan)</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                   Deji Email-ka iyo Lambarka Farriimaha (SMS / WhatsApp) ee dugsigan u gaarka ah, si uu uga madax-bannaanaado email-ka Web Admin-ka.
                 </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {schoolInfo.whatsapp_paused !== false && schoolInfo.whatsapp_paused !== 0 ? (
+                  <span className="badge" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
+                    WhatsApp: Paused / Scheduled Later
+                  </span>
+                ) : (
+                  <span className="badge badge-paid">WhatsApp: Active</span>
+                )}
+                <button type="button" className="btn btn-outline btn-sm" onClick={handleToggleWhatsApp}>
+                  {schoolInfo.whatsapp_paused !== false && schoolInfo.whatsapp_paused !== 0
+                    ? 'Resume WhatsApp'
+                    : 'Pause WhatsApp'}
+                </button>
               </div>
             </div>
             <form
@@ -1867,10 +1973,165 @@ export const SuperAdminDashboard = () => {
                   ))}
                 </select>
               </div>
+              <div className="form-group">
+                <label className="form-label">Max Students (Capacity)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="500"
+                  className="form-input"
+                  value={newClassCapacity}
+                  onChange={(e) => setNewClassCapacity(e.target.value)}
+                  required
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setShowClassModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">
                   {editingClassId ? 'Save Changes' : 'Create Class'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PRINCIPAL GRADE / SECTION / CAPACITY CONFIGURATOR */}
+      {showGradeConfigModal && (
+        <div className="modal-overlay" onClick={() => setShowGradeConfigModal(false)}>
+          <div className="modal-box" style={{ maxWidth: '560px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
+                Configure Grades, Sections &amp; Capacity
+              </h3>
+              <button className="btn btn-outline btn-sm" onClick={() => setShowGradeConfigModal(false)}>X</button>
+            </div>
+            <form onSubmit={handleSaveGradeStructure}>
+              <div className="form-group">
+                <label className="form-label">Grade Range Preset</label>
+                <select
+                  className="form-select"
+                  value={gradeConfigForm.preset}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    if (p === '1-8') {
+                      setGradeConfigForm((prev) => ({ ...prev, preset: p, fromGrade: 1, toGrade: 8, includeKg: false }));
+                    } else if (p === '1-12') {
+                      setGradeConfigForm((prev) => ({ ...prev, preset: p, fromGrade: 1, toGrade: 12, includeKg: false }));
+                    } else if (p === 'kg-12') {
+                      setGradeConfigForm((prev) => ({ ...prev, preset: p, fromGrade: 1, toGrade: 12, includeKg: true }));
+                    } else {
+                      setGradeConfigForm((prev) => ({ ...prev, preset: p }));
+                    }
+                  }}
+                >
+                  <option value="1-12">Primary + Secondary (Grade 1 – Grade 12)</option>
+                  <option value="1-8">Primary Only (Grade 1 – Grade 8)</option>
+                  <option value="kg-12">KG-1, KG-2 + Grade 1 – Grade 12</option>
+                  <option value="custom">Custom Grade List</option>
+                </select>
+              </div>
+
+              {gradeConfigForm.preset === 'custom' ? (
+                <div className="form-group">
+                  <label className="form-label">Custom Grades (comma-separated)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. KG-1, KG-2, Grade 1, Grade 2, Grade 3"
+                    value={gradeConfigForm.customGrades}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, customGrades: e.target.value }))}
+                    required
+                  />
+                </div>
+              ) : (
+                <div className="form-grid-2">
+                  <div className="form-group">
+                    <label className="form-label">From Grade</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="12"
+                      className="form-input"
+                      value={gradeConfigForm.fromGrade}
+                      onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, fromGrade: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">To Grade</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="12"
+                      className="form-input"
+                      value={gradeConfigForm.toGrade}
+                      onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, toGrade: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">Sections per Grade</label>
+                  <select
+                    className="form-select"
+                    value={gradeConfigForm.sectionsPerGrade}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, sectionsPerGrade: Number(e.target.value) }))}
+                  >
+                    <option value={1}>1 Section (A)</option>
+                    <option value={2}>2 Sections (A, B)</option>
+                    <option value={3}>3 Sections (A, B, C)</option>
+                    <option value={4}>4 Sections (A, B, C, D)</option>
+                    <option value={5}>5 Sections (A, B, C, D, E)</option>
+                    <option value={6}>6 Sections (A–F)</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Max Students / Section</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="500"
+                    className="form-input"
+                    value={gradeConfigForm.defaultCapacity}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, defaultCapacity: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px', fontSize: '0.86rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={gradeConfigForm.includeKg}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, includeKg: e.target.checked }))}
+                  />
+                  Include KG-1 &amp; KG-2
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={gradeConfigForm.updateExistingCapacity}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, updateExistingCapacity: e.target.checked }))}
+                  />
+                  Update capacity on existing sections
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={gradeConfigForm.removeEmptyUnlisted}
+                    onChange={(e) => setGradeConfigForm((prev) => ({ ...prev, removeEmptyUnlisted: e.target.checked }))}
+                  />
+                  Archive empty sections outside this grade range
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowGradeConfigModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={savingGradeConfig}>
+                  {savingGradeConfig ? 'Saving...' : 'Apply Grade Structure'}
                 </button>
               </div>
             </form>
@@ -2167,15 +2428,16 @@ export const SuperAdminDashboard = () => {
                     <option value="">-- Choose Class --</option>
                     {classes.map((c) => {
                       const cnt = Number(c.student_count || 0);
-                      const isFull = cnt >= 40;
+                      const cap = Number(c.capacity || 40);
+                      const isFull = cnt >= cap;
                       return (
                         <option key={c.id} value={c.id}>
-                          {c.class_name} ({cnt}/40{isFull ? ' - BUUXA → Section ku xiga' : ''})
+                          {c.class_name} ({cnt}/{cap}{isFull ? ' - BUUXA → Section ku xiga' : ''})
                         </option>
                       );
                     })}
                   </select>
-                  <p className="form-help">Section kasta wuxuu qaadaa ugu badnaan 40 arday; hadduu buuxsamo wuxuu si toos ah u gelayaa section-ka ku xiga.</p>
+                  <p className="form-help">Section kasta wuxuu leeyahay xadkiisa ardayda (capacity); hadduu buuxsamo wuxuu si toos ah u gelayaa section-ka ku xiga.</p>
                 </div>
               </div>
               <div className="form-grid-2">
