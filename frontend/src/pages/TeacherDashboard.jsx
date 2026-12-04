@@ -543,23 +543,23 @@ export const TeacherDashboard = () => {
         <div>
           {/* Excel Controls Header Bar */}
           <div className="content-card" style={{ marginBottom: '20px', borderTop: '4px solid #10b981' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#d1fae5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 240px' }}>
+                <div style={{ width: '40px', height: '40px', flexShrink: 0, borderRadius: '8px', background: '#d1fae5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <FileSpreadsheet size={24} />
                 </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', wordBreak: 'break-word' }}>
                     Shaxda Xareynta Dhibcaha (Grade Sheet)
                   </h3>
-                  <p style={{ margin: '2px 0 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                  <p style={{ margin: '2px 0 0', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
                     Guji <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.72rem' }}>Enter</kbd> ama <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: '4px', fontSize: '0.72rem' }}>↓</kbd> si aad ugu gudubto ardayga xiga.
                   </p>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <div ref={classPickerRef} style={{ position: 'relative' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', maxWidth: '100%' }}>
+                <div ref={classPickerRef} style={{ position: 'relative', maxWidth: '100%' }}>
                   <button
                     type="button"
                     className="btn btn-sm btn-outline"
@@ -570,6 +570,7 @@ export const TeacherDashboard = () => {
                       gap: '6px',
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
+                      maxWidth: '100%',
                       borderColor: '#93c5fd',
                       background: '#eff6ff',
                       color: '#1e40af',
@@ -578,27 +579,14 @@ export const TeacherDashboard = () => {
                     title="Dooro fasalka aad dhibcaha u xareynayso"
                   >
                     <BookOpen size={14} />
-                    <span>{classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Dooro Fasalka'}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {classes.find((c) => String(c.id) === String(selectedClass))?.class_name || 'Dooro Fasalka'}
+                    </span>
                     <ChevronDown size={14} />
                   </button>
 
                   {showClassPicker && classes.length > 0 && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: 'calc(100% + 6px)',
-                        right: 0,
-                        zIndex: 60,
-                        minWidth: '240px',
-                        maxHeight: '280px',
-                        overflowY: 'auto',
-                        background: '#ffffff',
-                        border: '1px solid var(--border)',
-                        borderRadius: '10px',
-                        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
-                        padding: '6px'
-                      }}
-                    >
+                    <div className="class-picker-popover">
                       <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', padding: '4px 8px 6px' }}>
                         Dooro Fasalka (Select Class)
                       </div>

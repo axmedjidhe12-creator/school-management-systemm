@@ -2103,10 +2103,56 @@ tr:hover td {
   background: rgba(255, 255, 255, 0.7);
 }
 
-@media (max-width: 640px) {
-  .class-list-sheet {
-    padding: 16px 12px;
+.class-picker-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  min-width: 250px;
+  max-width: calc(100vw - 2rem);
+  max-height: 280px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+}
+
+@media (max-width: 767px) {
+  .class-picker-popover {
+    position: fixed;
+    top: auto;
+    left: 16px;
+    right: 16px;
+    width: calc(100vw - 32px);
+    max-width: calc(100vw - 32px);
+    min-width: 0;
+    z-index: 120;
   }
+
+  .main-content,
+  .content-card,
+  .card {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .card-header > div {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .card-header input.form-input,
+  .card-header select.form-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .class-list-sheet {
+    padding: 12px 10px;
+  }
+
   .class-list-meta {
     grid-template-columns: 1fr;
     gap: 10px;

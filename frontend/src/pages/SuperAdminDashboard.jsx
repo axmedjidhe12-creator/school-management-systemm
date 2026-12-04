@@ -8,9 +8,10 @@ import ImportTeachersModal from '../components/ImportTeachersModal';
 import ClassesTaughtCell from '../components/ClassesTaughtCell';
 import WhatsAppDispatchModal from '../components/WhatsAppDispatchModal';
 import StudentGradesModal from '../components/StudentGradesModal';
+import AdminTeacherGradesTab from '../components/AdminTeacherGradesTab';
 import {
   Users, BookOpen, GraduationCap, Banknote, Mail, Trash2, RotateCcw,
-  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search, Award
+  Plus, CheckCircle, Send, Check, Edit2, Upload, Camera, ArrowLeft, ChevronRight, Printer, Search, Award, FileSpreadsheet
 } from 'lucide-react';
 
 export const SuperAdminDashboard = () => {
@@ -541,6 +542,12 @@ export const SuperAdminDashboard = () => {
           onClick={() => setActiveTab('fees')}
         >
           <Banknote size={16} /> Fee Inspection
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'teacher_grades' ? 'active' : ''}`}
+          onClick={() => setActiveTab('teacher_grades')}
+        >
+          <FileSpreadsheet size={16} /> Teacher Grades
         </button>
         <button
           className={`tab-btn ${activeTab === 'emails' ? 'active' : ''}`}
@@ -1720,6 +1727,16 @@ export const SuperAdminDashboard = () => {
       )}
 
 
+
+      {/* TAB 6B: TEACHER GRADES & EXPORTS */}
+      {activeTab === 'teacher_grades' && (
+        <AdminTeacherGradesTab
+          schoolInfo={schoolInfo}
+          classes={classes}
+          teachers={teachers}
+          students={students}
+        />
+      )}
 
       {/* TAB 9: TRASH / RECOVER */}
       {activeTab === 'trash' && (

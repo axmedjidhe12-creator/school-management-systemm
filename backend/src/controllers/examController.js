@@ -56,7 +56,7 @@ const getExams = async (req, res, next) => {
              e.exam1_marks, e.exam2_marks, e.book_evaluation, e.final_marks,
              e.points, e.term, e.remarks,
              u.full_name AS student_name, u.email AS student_email,
-             st.admission_no, c.class_name
+             st.admission_no, st.phone AS student_phone, c.id AS class_id, c.class_name
       FROM exams_performance e
       JOIN students st ON st.id = e.student_id AND st.deleted_at IS NULL
       JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
