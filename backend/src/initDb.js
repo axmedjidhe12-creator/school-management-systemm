@@ -65,7 +65,7 @@ const initDatabase = async () => {
     const developerDefaults = [
       ['developer_name', 'Ahmed Abdi'],
       ['developer_role', 'Full-Stack Software Engineer & System Architect'],
-      ['developer_bio', 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'],
+      ['developer_bio', '2 years of experience architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'],
       ['developer_photo_url', '']
     ];
     for (const [key, value] of developerDefaults) {

@@ -1009,6 +1009,15 @@ tr:hover td {
   line-height: 1.6;
 }
 
+.developer-section {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 44px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
 .developer-card {
   background: #ffffff;
   border: 1px solid var(--border);
@@ -1017,6 +1026,7 @@ tr:hover td {
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
   box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
 }
 
 .developer-main {
@@ -1028,7 +1038,7 @@ tr:hover td {
 
 .developer-photo-frame {
   width: 176px;
-  height: 208px;
+  height: 192px;
   border-radius: 16px;
   overflow: hidden;
   border: 3px solid #dbeafe;
@@ -1058,6 +1068,10 @@ tr:hover td {
 }
 
 @media (max-width: 639px) {
+  .developer-section {
+    padding: 12px 12px 32px;
+  }
+
   .developer-card {
     padding: 16px;
   }
@@ -1065,16 +1079,19 @@ tr:hover td {
   .developer-main {
     flex-direction: column;
     align-items: stretch;
-    gap: 16px;
+    gap: 14px;
   }
 
   .developer-photo-frame {
     width: 100%;
-    height: 224px;
+    max-width: 260px;
+    height: 176px;
+    margin: 0 auto;
   }
 
   .developer-wa-btn {
     width: 100%;
+    padding: 11px 16px !important;
   }
 }
 

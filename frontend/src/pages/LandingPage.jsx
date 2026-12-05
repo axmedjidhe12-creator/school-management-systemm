@@ -45,7 +45,7 @@ export const LandingPage = () => {
       footer_text: '2026 School Cloud Platform. All rights reserved.',
       developer_name: 'Ahmed Abdi',
       developer_role: 'Full-Stack Software Engineer & System Architect',
-      developer_bio: 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
+      developer_bio: '2 years of experience architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
       developer_photo_url: ''
     },
     schools: [],
@@ -723,7 +723,7 @@ export const LandingPage = () => {
       </section>
 
       {/* Built & Maintained By / Developer Section */}
-      <section style={{ padding: '16px 16px 44px', maxWidth: '1200px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
+      <section className="developer-section">
         <div className="developer-card">
           <div className="developer-main">
             <div className="developer-photo-frame">
@@ -751,7 +751,7 @@ export const LandingPage = () => {
                 {settings.developer_role || 'Full-Stack Software Engineer & System Architect'}
               </div>
               <p style={{ margin: 0, fontSize: '0.86rem', color: '#64748b', lineHeight: 1.55, maxWidth: '620px', wordBreak: 'break-word' }}>
-                {settings.developer_bio || 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'}
+                {settings.developer_bio || '2 years of experience architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'}
               </p>
 
               <div style={{ marginTop: '14px' }}>
@@ -792,20 +792,20 @@ export const LandingPage = () => {
             <p style={{ fontSize: '0.9rem', lineHeight: 1.6, maxWidth: '320px', color: '#94a3b8' }}>
               {settings.platform_tagline || 'Next-generation educational technology for modern academies and schools.'}
             </p>
-            <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.85rem' }}>
+            <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.88rem' }}>
               {settings.contact_email && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Mail size={15} color="#38bdf8" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '4px 0', wordBreak: 'break-word' }}>
+                  <Mail size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
                   <span>{settings.contact_email}</span>
                 </div>
               )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <MessageCircle size={15} color="#22c55e" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '4px 0' }}>
+                <MessageCircle size={15} color="#22c55e" style={{ flexShrink: 0 }} />
                 <a
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 600, transition: 'color 150ms ease' }}
+                  style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 600, transition: 'color 150ms ease', wordBreak: 'break-word' }}
                   onMouseEnter={(e) => { e.currentTarget.style.color = '#4ade80'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.color = '#e2e8f0'; }}
                 >

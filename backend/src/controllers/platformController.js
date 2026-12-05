@@ -19,7 +19,7 @@ const getPlatformSettings = async (req, res, next) => {
       footer_text: '2026 School Cloud Platform. Xuquuqda oo dhan way dhowran tahay.',
       developer_name: 'Ahmed Abdi',
       developer_role: 'Full-Stack Software Engineer & System Architect',
-      developer_bio: 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
+      developer_bio: '2 years of experience architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
       developer_photo_url: ''
     };
 
