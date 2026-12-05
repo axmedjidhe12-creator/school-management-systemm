@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import SomclassLogo from '../components/SomclassLogo';
+import SomclassLogo, { SomclassIcon } from '../components/SomclassLogo';
 import {
   School,
   ShieldCheck,
@@ -23,7 +23,9 @@ import {
   Layers,
   Database,
   Building2,
-  Check
+  Check,
+  MessageCircle,
+  Code2
 } from 'lucide-react';
 
 export const LandingPage = () => {
@@ -38,9 +40,13 @@ export const LandingPage = () => {
       theme_color: '#2563eb',
       banner_announcement: 'Welcome to the Next-Generation Multi-Tenant School Cloud Platform.',
       contact_email: 'axmedjidhe12@gmail.com',
-      contact_phone: '+252 61 5000000',
+      contact_phone: '+251 77 704 1477',
       logo_url: '',
-      footer_text: '2026 School Cloud Platform. All rights reserved.'
+      footer_text: '2026 School Cloud Platform. All rights reserved.',
+      developer_name: 'Ahmed Abdi',
+      developer_role: 'Full-Stack Software Engineer & System Architect',
+      developer_bio: 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
+      developer_photo_url: ''
     },
     schools: [],
     metrics: {
@@ -53,6 +59,12 @@ export const LandingPage = () => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [showSplash, setShowSplash] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowSplash(false), 100);
+    return () => clearTimeout(timer);
+  }, []);
   const [activeBgIndex, setActiveBgIndex] = useState(0);
 
   const heroBgImages = [
@@ -135,9 +147,37 @@ export const LandingPage = () => {
   };
 
   const { settings, schools, metrics } = platformData;
+  const whatsappDigits = String(settings.contact_phone || '+251777041477').replace(/\D/g, '') || '251777041477';
+  const whatsappUrl = `https://wa.me/${whatsappDigits}`;
+  const displayPhone = settings.contact_phone && settings.contact_phone !== '+252 61 5000000'
+    ? settings.contact_phone
+    : '+251 77 704 1477';
 
   return (
     <div className="landing-page">
+      {/* Ultra-Fast 0.1s Branded Logo Loading Overlay */}
+      <div
+        aria-hidden={!showSplash}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 9999,
+          background: '#ffffff',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          opacity: showSplash ? 1 : 0,
+          pointerEvents: showSplash ? 'auto' : 'none',
+          transition: 'opacity 140ms ease-out'
+        }}
+      >
+        <SomclassIcon size={64} />
+        <div style={{ fontWeight: 800, fontSize: '1.25rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
+          {settings.platform_name || 'SOMclass'}
+        </div>
+      </div>
       {/* Top Announcement Bar */}
       {settings.banner_announcement && (
         <div className="landing-announcement">
@@ -682,6 +722,88 @@ export const LandingPage = () => {
         </div>
       </section>
 
+      {/* Built & Maintained By / Developer Section */}
+      <section style={{ padding: '16px 20px 44px', maxWidth: '1200px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
+        <div style={{
+          background: '#ffffff',
+          border: '1px solid var(--border)',
+          borderRadius: '18px',
+          padding: '24px',
+          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.05)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '20px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', minWidth: 0, flex: '1 1 280px' }}>
+            {settings.developer_photo_url ? (
+              <img
+                src={settings.developer_photo_url}
+                alt={settings.developer_name || 'Developer'}
+                style={{ width: '74px', height: '74px', borderRadius: '50%', objectFit: 'cover', border: '3px solid #dbeafe', flexShrink: 0 }}
+              />
+            ) : (
+              <div style={{
+                width: '74px',
+                height: '74px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #1d4ed8, #2563eb)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '1.35rem',
+                border: '3px solid #dbeafe',
+                flexShrink: 0
+              }}>
+                {(settings.developer_name || 'AA').split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+              </div>
+            )}
+
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#2563eb', background: '#eff6ff', padding: '3px 9px', borderRadius: '999px', marginBottom: '6px' }}>
+                <Code2 size={12} /> Built &amp; Maintained By
+              </div>
+              <h4 style={{ margin: '0 0 2px 0', fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                {settings.developer_name || 'Ahmed Abdi'}
+              </h4>
+              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                {settings.developer_role || 'Full-Stack Software Engineer & System Architect'}
+              </div>
+              <p style={{ margin: 0, fontSize: '0.83rem', color: '#64748b', lineHeight: 1.5, maxWidth: '620px' }}>
+                {settings.developer_bio || 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'}
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0 }}>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{
+                background: '#16a34a',
+                color: '#ffffff',
+                borderColor: '#15803d',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '7px',
+                padding: '9px 16px',
+                fontWeight: 700,
+                textDecoration: 'none',
+                borderRadius: '10px'
+              }}
+            >
+              <MessageCircle size={15} /> WhatsApp: {displayPhone}
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer id="contact" className="landing-footer scroll-reveal">
         <div className="footer-inner">
@@ -699,12 +821,19 @@ export const LandingPage = () => {
                   <span>{settings.contact_email}</span>
                 </div>
               )}
-              {settings.contact_phone && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Building2 size={15} color="#38bdf8" />
-                  <span>{settings.contact_phone}</span>
-                </div>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <MessageCircle size={15} color="#22c55e" />
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 600, transition: 'color 150ms ease' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = '#4ade80'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = '#e2e8f0'; }}
+                >
+                  {displayPhone} (WhatsApp)
+                </a>
+              </div>
             </div>
           </div>
 

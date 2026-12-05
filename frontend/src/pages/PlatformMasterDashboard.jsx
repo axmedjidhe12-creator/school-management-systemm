@@ -52,9 +52,13 @@ export const PlatformMasterDashboard = () => {
     theme_color: '#2563eb',
     banner_announcement: 'Welcome to the Next-Generation Multi-Tenant School Cloud Platform.',
     contact_email: 'axmedjidhe12@gmail.com',
-    contact_phone: '+252 61 5000000',
+    contact_phone: '+251 77 704 1477',
     logo_url: '',
-    footer_text: '2026 School Cloud Platform. All rights reserved.'
+    footer_text: '2026 School Cloud Platform. All rights reserved.',
+    developer_name: 'Ahmed Abdi',
+    developer_role: 'Full-Stack Software Engineer & System Architect',
+    developer_bio: 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
+    developer_photo_url: ''
   });
   const [designSaving, setDesignSaving] = useState(false);
 
@@ -817,6 +821,84 @@ export const PlatformMasterDashboard = () => {
                   onChange={(e) => setPlatformDesign({ ...platformDesign, footer_text: e.target.value })}
                   placeholder="2026 School Cloud Platform. All rights reserved."
                 />
+              </div>
+
+              {/* Built & Maintained By / Developer Profile */}
+              <div style={{ marginTop: '20px', padding: '16px', borderRadius: '12px', background: '#f8fafc', border: '1px solid var(--border)' }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.96rem', fontWeight: 700 }}>
+                  Developer Profile (Built &amp; Maintained By)
+                </h4>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '14px', flexWrap: 'wrap' }}>
+                  {platformDesign.developer_photo_url ? (
+                    <img
+                      src={platformDesign.developer_photo_url}
+                      alt="Developer"
+                      style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary)' }}
+                    />
+                  ) : (
+                    <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#dbeafe', color: '#1e40af', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                      {(platformDesign.developer_name || 'AA').split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                      <Upload size={14} /> Upload Developer Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) =>
+                          handleImageUpload(e, (base64) => setPlatformDesign((prev) => ({ ...prev, developer_photo_url: base64 })))
+                        }
+                      />
+                    </label>
+                    {platformDesign.developer_photo_url && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ color: 'var(--danger)' }}
+                        onClick={() => setPlatformDesign((prev) => ({ ...prev, developer_photo_url: '' }))}
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="form-group">
+                    <label className="form-label">Developer Name</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={platformDesign.developer_name || ''}
+                      onChange={(e) => setPlatformDesign({ ...platformDesign, developer_name: e.target.value })}
+                      placeholder="Ahmed Abdi"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Developer Role / Title</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={platformDesign.developer_role || ''}
+                      onChange={(e) => setPlatformDesign({ ...platformDesign, developer_role: e.target.value })}
+                      placeholder="Full-Stack Software Engineer & System Architect"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Developer Bio / Tech Stack</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={platformDesign.developer_bio || ''}
+                    onChange={(e) => setPlatformDesign({ ...platformDesign, developer_bio: e.target.value })}
+                    placeholder="Architecting scalable multi-tenant school management platforms..."
+                  />
+                </div>
               </div>
 
               <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>

@@ -36,7 +36,7 @@ const initDatabase = async () => {
       ['theme_color', '#2563eb'],
       ['banner_announcement', 'Ku soo dhowow Nidaamka Guud ee Maamulka Dugsiyada ee Casriga ah.'],
       ['contact_email', 'axmedjidhe12@gmail.com'],
-      ['contact_phone', '+252 61 5000000'],
+      ['contact_phone', '+251 77 704 1477'],
       ['logo_url', ''],
       ['footer_text', '2026 School Cloud Platform. Xuquuqda oo dhan way dhowran tahay.']
     ];
@@ -46,6 +46,19 @@ const initDatabase = async () => {
         `INSERT INTO platform_settings (setting_key, setting_value)
          VALUES (?, ?)
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+        [key, value]
+      );
+    }
+
+    const developerDefaults = [
+      ['developer_name', 'Ahmed Abdi'],
+      ['developer_role', 'Full-Stack Software Engineer & System Architect'],
+      ['developer_bio', 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'],
+      ['developer_photo_url', '']
+    ];
+    for (const [key, value] of developerDefaults) {
+      await pool.query(
+        `INSERT IGNORE INTO platform_settings (setting_key, setting_value) VALUES (?, ?)`,
         [key, value]
       );
     }

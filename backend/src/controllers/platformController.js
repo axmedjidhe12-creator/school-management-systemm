@@ -14,9 +14,13 @@ const getPlatformSettings = async (req, res, next) => {
       theme_color: '#2563eb',
       banner_announcement: 'Ku soo dhowow Nidaamka Guud ee Maamulka Dugsiyada ee Casriga ah.',
       contact_email: 'axmedjidhe12@gmail.com',
-      contact_phone: '+252 61 5000000',
+      contact_phone: '+251 77 704 1477',
       logo_url: '',
-      footer_text: '2026 School Cloud Platform. Xuquuqda oo dhan way dhowran tahay.'
+      footer_text: '2026 School Cloud Platform. Xuquuqda oo dhan way dhowran tahay.',
+      developer_name: 'Ahmed Abdi',
+      developer_role: 'Full-Stack Software Engineer & System Architect',
+      developer_bio: 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.',
+      developer_photo_url: ''
     };
 
     rows.forEach((r) => {
@@ -67,7 +71,11 @@ const updatePlatformSettings = async (req, res, next) => {
       'contact_email',
       'contact_phone',
       'logo_url',
-      'footer_text'
+      'footer_text',
+      'developer_name',
+      'developer_role',
+      'developer_bio',
+      'developer_photo_url'
     ];
 
     const updates = req.body;
