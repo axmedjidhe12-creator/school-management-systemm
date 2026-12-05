@@ -6,13 +6,25 @@ const pool = require('./config/db');
 const initDatabase = async () => {
   try {
     console.log('🔄 Running DB auto‑init...');
-    // 1️⃣ Ensure platform_settings table (key‑value) exists
+    // 1️⃣ Ensure platform_settings table (key‑value) exists with LONGTEXT setting_value
     await pool.query(`
       CREATE TABLE IF NOT EXISTS platform_settings (
         setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
-        setting_value TEXT NOT NULL
+        setting_value LONGTEXT NOT NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+
+    const [settingValCol] = await pool.query(
+      `SELECT DATA_TYPE
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'platform_settings'
+         AND COLUMN_NAME = 'setting_value'`
+    );
+    if (settingValCol.length > 0 && String(settingValCol[0].DATA_TYPE || '').toLowerCase() !== 'longtext') {
+      await pool.query(`ALTER TABLE platform_settings MODIFY COLUMN setting_value LONGTEXT NOT NULL`);
+      console.log('✅ Altered platform_settings.setting_value to LONGTEXT');
+    }
 
     // Ensure subjects table exists (linked to teacher_id and class_ids JSON array)
     await pool.query(`

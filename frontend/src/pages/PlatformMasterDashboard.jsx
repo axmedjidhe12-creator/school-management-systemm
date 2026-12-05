@@ -121,9 +121,12 @@ export const PlatformMasterDashboard = () => {
     loadData();
   }, []);
 
+  const [designError, setDesignError] = useState('');
+
   const handleSavePlatformDesign = async (e) => {
     if (e) e.preventDefault();
     setDesignSaving(true);
+    setDesignError('');
     try {
       await apiRequest('/platform/settings', {
         method: 'PUT',
@@ -133,7 +136,7 @@ export const PlatformMasterDashboard = () => {
       document.documentElement.style.setProperty('--primary-light', platformDesign.theme_color + '15');
       showNotification('Platform design and branding settings saved successfully!');
     } catch (err) {
-      alert(err.message || 'An error occurred while saving design settings.');
+      setDesignError(err.message || 'Could not save design settings. Please try a smaller image or try again.');
     } finally {
       setDesignSaving(false);
     }
@@ -175,14 +178,37 @@ export const PlatformMasterDashboard = () => {
   };
 
   const handleImageUpload = (e, callback) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Image must be smaller than 2MB.');
+    if (file.size > 10 * 1024 * 1024) {
+      setDesignError('Image file is too large (max 10MB).');
       return;
     }
+    setDesignError('');
     const reader = new FileReader();
-    reader.onloadend = () => callback(reader.result);
+    reader.onload = (evt) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 500;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.75);
+        callback(compressed);
+      };
+      img.onerror = () => {
+        callback(evt.target.result);
+      };
+      img.src = evt.target.result;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -676,6 +702,20 @@ export const PlatformMasterDashboard = () => {
             </div>
 
             <form onSubmit={handleSavePlatformDesign}>
+              {designError && (
+                <div style={{
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#991b1b',
+                  fontSize: '0.85rem',
+                  marginBottom: '14px',
+                  fontWeight: 600
+                }}>
+                  {designError}
+                </div>
+              )}
               <div className="form-group">
                 <label className="form-label">Platform Brand Name</label>
                 <input
