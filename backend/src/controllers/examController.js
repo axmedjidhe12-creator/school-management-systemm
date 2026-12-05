@@ -245,10 +245,29 @@ const getExams = async (req, res, next) => {
       }
     }
 
-    // If Teacher role with assigned subject, restrict view strictly to their own subject
-    if (req.user.role === 'teacher' && req.user.subject) {
-      query += ` AND LOWER(e.subject) = LOWER(?)`;
-      params.push(req.user.subject.trim());
+    // If Teacher role, restrict view to their assigned subjects (users.subject + subjects table)
+    if (req.user.role === 'teacher') {
+      const allowedSet = new Set(
+        String(req.user.subject || '')
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      try {
+        const [subjRows] = await pool.query(
+          `SELECT subject_name FROM subjects WHERE school_id = ? AND teacher_id = ? AND deleted_at IS NULL`,
+          [schoolId, req.user.id]
+        );
+        subjRows.forEach((r) => {
+          if (r.subject_name) allowedSet.add(String(r.subject_name).trim().toLowerCase());
+        });
+      } catch (e) { /* ignore */ }
+
+      const allowedList = Array.from(allowedSet);
+      if (allowedList.length > 0) {
+        query += ` AND LOWER(e.subject) IN (${allowedList.map(() => '?').join(',')})`;
+        params.push(...allowedList);
+      }
     }
 
     if (term) {
@@ -342,10 +361,30 @@ const recordBatchExams = async (req, res, next) => {
   try {
     const schoolId = req.user.school_id;
     const { subject, term, scores, notify_students } = req.body;
-    const effectiveSubject =
-      req.user.role === 'teacher' && req.user.subject
-        ? req.user.subject.trim()
-        : (subject ? subject.trim() : '');
+    let effectiveSubject = subject ? subject.trim() : '';
+    if (req.user.role === 'teacher') {
+      const allowedSet = new Set(
+        String(req.user.subject || '')
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      try {
+        const [subjRows] = await connection.query(
+          `SELECT subject_name FROM subjects WHERE school_id = ? AND teacher_id = ? AND deleted_at IS NULL`,
+          [schoolId, req.user.id]
+        );
+        subjRows.forEach((r) => {
+          if (r.subject_name) allowedSet.add(String(r.subject_name).trim().toLowerCase());
+        });
+      } catch (e) { /* ignore */ }
+
+      if (effectiveSubject && allowedSet.has(effectiveSubject.toLowerCase())) {
+        // Teacher submitted one of their assigned subjects
+      } else if (req.user.subject) {
+        effectiveSubject = req.user.subject.split(',')[0].trim();
+      }
+    }
 
     if (!effectiveSubject || !term || !Array.isArray(scores)) {
       return res.status(400).json({

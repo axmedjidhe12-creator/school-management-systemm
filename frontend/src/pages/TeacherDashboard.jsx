@@ -51,9 +51,10 @@ export const TeacherDashboard = () => {
   const [attendanceRecords, setAttendanceRecords] = useState({});
   const [actionMsg, setActionMsg] = useState('');
 
-  // Exam state - strictly locked to teacher's assigned subject
+  // Exam state - synced to teacher's assigned subject(s) & class(es)
   const [exams, setExams] = useState([]);
-  const spreadsheetSubject = user?.subject || 'Mathematics';
+  const [teacherSubjects, setTeacherSubjects] = useState([]);
+  const [selectedSubject, setSelectedSubject] = useState('');
   const [activeSchoolTerm, setActiveSchoolTerm] = useState('Term 1 - 2026');
   const [spreadsheetTerm, setSpreadsheetTerm] = useState('Term 1 - 2026');
   const [spreadsheetScores, setSpreadsheetScores] = useState({});
@@ -82,10 +83,17 @@ export const TeacherDashboard = () => {
 
   const loadInitial = async () => {
     try {
-      const [classRes, schoolRes] = await Promise.all([
+      const [classRes, schoolRes, subjRes] = await Promise.all([
         apiRequest('/classes'),
-        apiRequest('/schools/current').catch(() => null)
+        apiRequest('/schools/current').catch(() => null),
+        apiRequest('/subjects').catch(() => null)
       ]);
+
+      const loadedSubjs = subjRes?.success && Array.isArray(subjRes.subjects) ? subjRes.subjects : [];
+      setTeacherSubjects(loadedSubjs);
+      const subjectClassIds = new Set(
+        loadedSubjs.flatMap((s) => (Array.isArray(s.class_ids) ? s.class_ids.map(Number) : []))
+      );
 
       if (schoolRes?.success && schoolRes.school?.active_term) {
         setActiveSchoolTerm(schoolRes.school.active_term);
@@ -96,16 +104,16 @@ export const TeacherDashboard = () => {
         const rawAssigned = String(user?.assigned_classes || '').trim();
         let filteredClasses = classRes.classes;
 
-        if (rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) {
-          const tokens = rawAssigned
-            .split(',')
-            .map((t) => t.trim().toLowerCase())
-            .filter(Boolean);
+        if ((rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) || subjectClassIds.size > 0) {
+          const tokens = rawAssigned && !rawAssigned.toLowerCase().includes('all classes')
+            ? rawAssigned.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)
+            : [];
 
           const matched = classRes.classes.filter((c) => {
             const cName = c.class_name.trim().toLowerCase();
             const cStripped = cName.replace(/^grade\s+/i, '');
             const isFormMaster = Number(c.teacher_id) === Number(user?.id);
+            const inCreatedSubject = subjectClassIds.has(Number(c.id));
             const matchesToken = tokens.some((tok) => {
               const tStripped = tok.replace(/^grade\s+/i, '');
               return (
@@ -117,7 +125,7 @@ export const TeacherDashboard = () => {
                 cStripped.startsWith(`${tStripped}(`)
               );
             });
-            return isFormMaster || matchesToken;
+            return isFormMaster || inCreatedSubject || matchesToken;
           });
 
           if (matched.length > 0) {
@@ -150,6 +158,28 @@ export const TeacherDashboard = () => {
       loadInitial();
     }
   }, [user?.id, user?.assigned_classes]);
+
+  // Derive available subjects for the selected class (from Create Subject assignments + user.subject fallback)
+  const availableSubjectsForClass = React.useMemo(() => {
+    const cid = Number(selectedClass);
+    const forClass = teacherSubjects
+      .filter((s) => Array.isArray(s.class_ids) && s.class_ids.includes(cid))
+      .map((s) => s.subject_name)
+      .filter(Boolean);
+    const allTeacherSubj = teacherSubjects.map((s) => s.subject_name).filter(Boolean);
+    const profileSubj = String(user?.subject || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const combined = forClass.length > 0 ? forClass : (allTeacherSubj.length > 0 ? allTeacherSubj : profileSubj);
+    const unique = Array.from(new Set(combined));
+    return unique.length > 0 ? unique : ['Mathematics'];
+  }, [teacherSubjects, selectedClass, user?.subject]);
+
+  const spreadsheetSubject = availableSubjectsForClass.includes(selectedSubject)
+    ? selectedSubject
+    : availableSubjectsForClass[0];
 
   const loadClassStudents = async () => {
     if (!selectedClass) return;
@@ -694,14 +724,27 @@ export const TeacherDashboard = () => {
                   <Lock size={12} color="#047857" />
                   <span>Maaddadaada</span>
                 </label>
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', cursor: 'not-allowed', height: '36px', fontSize: '0.86rem' }}
-                  value={spreadsheetSubject}
-                  readOnly
-                  title="Macallin kasta wuxuu xareyn karaa oo keliya dhibcaha maadadiisa"
-                />
+                {availableSubjectsForClass.length > 1 ? (
+                  <select
+                    className="form-select"
+                    style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', height: '36px', fontSize: '0.86rem' }}
+                    value={spreadsheetSubject}
+                    onChange={(e) => setSelectedSubject(e.target.value)}
+                  >
+                    {availableSubjectsForClass.map((subj) => (
+                      <option key={subj} value={subj}>{subj}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ fontWeight: 700, background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0', cursor: 'not-allowed', height: '36px', fontSize: '0.86rem' }}
+                    value={spreadsheetSubject}
+                    readOnly
+                    title="Macallin kasta wuxuu xareyn karaa oo keliya dhibcaha maadadiisa"
+                  />
+                )}
               </div>
 
               <div>

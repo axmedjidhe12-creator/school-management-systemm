@@ -27,21 +27,41 @@ const getClasses = async (req, res, next) => {
 
     let [classes] = await pool.query(query, params);
 
-    // Teachers see ALL classes where they are Form Master OR listed in their assigned_classes (Classes Taught)
+    // Teachers see ALL classes where they are Form Master, listed in assigned_classes, OR linked via subjects table
     if (role === 'teacher') {
       const [[teacherRow]] = await pool.query(
         `SELECT assigned_classes FROM users WHERE id = ? AND school_id = ? AND deleted_at IS NULL LIMIT 1`,
         [userId, schoolId]
       );
+
+      // Collect class IDs from subjects assigned to this teacher
+      const subjectClassIds = new Set();
+      try {
+        const [subjRows] = await pool.query(
+          `SELECT class_ids FROM subjects WHERE school_id = ? AND teacher_id = ? AND deleted_at IS NULL`,
+          [schoolId, userId]
+        );
+        for (const sr of subjRows) {
+          if (!sr.class_ids) continue;
+          try {
+            const parsed = JSON.parse(sr.class_ids);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((cid) => subjectClassIds.add(Number(cid)));
+            }
+          } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* subjects table might not exist yet in edge case */ }
+
       const rawAssigned = String(teacherRow?.assigned_classes || '').trim();
-      if (rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) {
-        const tokens = rawAssigned
-          .split(',')
-          .map((t) => t.trim().toLowerCase())
-          .filter(Boolean);
+      if ((rawAssigned && !rawAssigned.toLowerCase().includes('all classes')) || subjectClassIds.size > 0) {
+        const tokens = rawAssigned && !rawAssigned.toLowerCase().includes('all classes')
+          ? rawAssigned.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)
+          : [];
 
         const matched = classes.filter((c) => {
           if (Number(c.teacher_id) === Number(userId)) return true;
+          if (subjectClassIds.has(Number(c.id))) return true;
+          if (tokens.length === 0) return false;
           const cName = String(c.class_name || '').trim().toLowerCase();
           const cStripped = cName.replace(/^grade\s+/i, '');
           return tokens.some((tok) => {

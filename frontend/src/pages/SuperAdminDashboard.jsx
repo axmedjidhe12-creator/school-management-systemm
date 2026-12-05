@@ -19,6 +19,7 @@ export const SuperAdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview');
   const [stats, setStats] = useState(null);
   const [classes, setClasses] = useState([]);
+  const [subjects, setSubjects] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
   const [teacherSearch, setTeacherSearch] = useState('');
@@ -109,6 +110,15 @@ export const SuperAdminDashboard = () => {
   const [gradesModalStudent, setGradesModalStudent] = useState(null);
   const [restoringKey, setRestoringKey] = useState(null);
   const [customEmail, setCustomEmail] = useState({ recipient_email: '', subject: '', message: '' });
+  const [showSubjectModal, setShowSubjectModal] = useState(false);
+  const [editingSubjectId, setEditingSubjectId] = useState(null);
+  const [subjectForm, setSubjectForm] = useState({
+    subject_name: '',
+    subject_code: '',
+    teacher_id: '',
+    class_ids: []
+  });
+  const [savingSubject, setSavingSubject] = useState(false);
 
 
   // Dynamic Theme Color Application
@@ -130,10 +140,11 @@ export const SuperAdminDashboard = () => {
         apiRequest('/fees' + (feeFilter ? `?status=${feeFilter}` : '')),
         apiRequest('/reports/email-logs'),
         apiRequest('/users/trash'),
-        apiRequest('/schools/current')
+        apiRequest('/schools/current'),
+        apiRequest('/subjects')
       ]);
 
-      const [statsRes, classesRes, teachersRes, studentsRes, feesRes, logsRes, trashRes, schoolRes] = results;
+      const [statsRes, classesRes, teachersRes, studentsRes, feesRes, logsRes, trashRes, schoolRes, subjectsRes] = results;
 
       if (statsRes.status === 'fulfilled' && statsRes.value.success) setStats(statsRes.value.stats);
       if (classesRes.status === 'fulfilled' && classesRes.value.success) setClasses(classesRes.value.classes);
@@ -142,6 +153,7 @@ export const SuperAdminDashboard = () => {
       if (feesRes.status === 'fulfilled' && feesRes.value.success) setFees(feesRes.value.fees);
       if (logsRes.status === 'fulfilled' && logsRes.value.success) setEmailLogs(logsRes.value.logs);
       if (trashRes.status === 'fulfilled' && trashRes.value.success) setTrash(trashRes.value.trash);
+      if (subjectsRes?.status === 'fulfilled' && subjectsRes.value.success) setSubjects(subjectsRes.value.subjects || []);
       if (schoolRes.status === 'fulfilled' && schoolRes.value.success) {
         setSchoolInfo({
           ...schoolRes.value.school,
@@ -731,6 +743,74 @@ export const SuperAdminDashboard = () => {
     }
   };
 
+  // 9. SUBJECT HANDLERS (Create / Edit / Delete linked to Teacher & Classes)
+  const handleOpenCreateSubjectModal = () => {
+    setEditingSubjectId(null);
+    setSubjectForm({ subject_name: '', subject_code: '', teacher_id: '', class_ids: [] });
+    setShowSubjectModal(true);
+  };
+
+  const handleOpenEditSubjectModal = (subj) => {
+    setEditingSubjectId(subj.id);
+    setSubjectForm({
+      subject_name: subj.subject_name || '',
+      subject_code: subj.subject_code || '',
+      teacher_id: subj.teacher_id || '',
+      class_ids: Array.isArray(subj.class_ids) ? subj.class_ids.map(Number) : []
+    });
+    setShowSubjectModal(true);
+  };
+
+  const handleSaveSubject = async (e) => {
+    e.preventDefault();
+    setSavingSubject(true);
+    try {
+      const payload = {
+        subject_name: subjectForm.subject_name.trim(),
+        subject_code: subjectForm.subject_code.trim() || null,
+        teacher_id: subjectForm.teacher_id ? Number(subjectForm.teacher_id) : null,
+        class_ids: subjectForm.class_ids
+      };
+      if (editingSubjectId) {
+        const res = await apiRequest(`/subjects/${editingSubjectId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        if (res.subject) {
+          setSubjects((prev) => prev.map((s) => (Number(s.id) === Number(editingSubjectId) ? res.subject : s)));
+        }
+        showNotification(res.message || 'Subject updated.');
+      } else {
+        const res = await apiRequest('/subjects', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        if (res.subject) {
+          setSubjects((prev) => [res.subject, ...prev]);
+        }
+        showNotification(res.message || 'Subject created.');
+      }
+      setShowSubjectModal(false);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingSubject(false);
+    }
+  };
+
+  const handleDeleteSubject = async (subj) => {
+    if (!window.confirm(`Delete subject "${subj.subject_name}"?`)) return;
+    const prevSubjects = subjects;
+    setSubjects((prev) => prev.filter((s) => Number(s.id) !== Number(subj.id)));
+    try {
+      await apiRequest(`/subjects/${subj.id}`, { method: 'DELETE' });
+      showNotification(`Subject "${subj.subject_name}" removed.`);
+    } catch (err) {
+      setSubjects(prevSubjects);
+      alert(err.message);
+    }
+  };
+
   return (
     <div className="main-content">
       {actionMsg && (
@@ -764,6 +844,12 @@ export const SuperAdminDashboard = () => {
           onClick={() => setActiveTab('classes')}
         >
           <GraduationCap size={16} /> Classes ({classes.length})
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'subjects' ? 'active' : ''}`}
+          onClick={() => setActiveTab('subjects')}
+        >
+          <BookOpen size={16} /> Subjects ({subjects.length})
         </button>
         <button
           className={`tab-btn ${activeTab === 'teachers' ? 'active' : ''}`}
@@ -937,6 +1023,99 @@ export const SuperAdminDashboard = () => {
 
 
 
+      {/* TAB: SUBJECTS (Create Subject -> Linked to Teacher & Class(es)) */}
+      {activeTab === 'subjects' && (
+        <div className="content-card" style={{ borderTop: '4px solid var(--primary)' }}>
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h3 className="card-title">Subjects &amp; Teacher-Class Assignments</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', marginTop: '2px' }}>
+                Create subjects and link each subject to its teacher and class(es)/section(s).
+              </p>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleOpenCreateSubjectModal}>
+              <Plus size={16} /> Create Subject
+            </button>
+          </div>
+
+          <div className="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Subject Name</th>
+                  <th>Code</th>
+                  <th>Assigned Teacher</th>
+                  <th>Assigned Class(es) / Section(s)</th>
+                  <th style={{ width: '150px' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subjects.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                      No subjects created yet. Click "+ Create Subject" to assign a subject to a teacher and class(es).
+                    </td>
+                  </tr>
+                ) : (
+                  subjects.map((subj) => (
+                    <tr key={subj.id}>
+                      <td><strong>{subj.subject_name}</strong></td>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>{subj.subject_code || '—'}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {subj.teacher_name ? (
+                          <span>
+                            <strong>{subj.teacher_name}</strong>
+                            {subj.teacher_code && (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '6px' }}>
+                                (ID: {subj.teacher_code})
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <em style={{ color: 'var(--text-muted)' }}>Unassigned</em>
+                        )}
+                      </td>
+                      <td>
+                        {Array.isArray(subj.class_names) && subj.class_names.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {subj.class_names.map((cn) => (
+                              <span key={cn} className="badge badge-paid" style={{ fontSize: '0.74rem' }}>
+                                {cn}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <em style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>No classes selected</em>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleOpenEditSubjectModal(subj)}
+                          >
+                            <Edit2 size={13} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                            onClick={() => handleDeleteSubject(subj)}
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* TAB 3: CLASSES (12 Grades -> Enter Grade to view Sections A, B, C) */}
       {activeTab === 'classes' && (
         <div className="content-card">
@@ -976,6 +1155,9 @@ export const SuperAdminDashboard = () => {
                   </button>
                   <button className="btn btn-outline btn-sm" onClick={() => setShowImportStudentsModal(true)}>
                     <Plus size={15} /> Import Students
+                  </button>
+                  <button className="btn btn-outline btn-sm" onClick={handleOpenCreateSubjectModal}>
+                    <Plus size={15} /> Create Subject
                   </button>
                   <button className="btn btn-primary btn-sm" onClick={handleOpenCreateClassModal}>
                     <Plus size={16} /> New Class
@@ -2860,6 +3042,138 @@ export const SuperAdminDashboard = () => {
                 {deletingTarget ? 'Deleting...' : 'Move to Recycle Bin'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CREATE / EDIT SUBJECT */}
+      {showSubjectModal && (
+        <div className="modal-overlay" onClick={() => !savingSubject && setShowSubjectModal(false)}>
+          <div className="modal-box" style={{ maxWidth: '540px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
+                {editingSubjectId ? 'Edit Subject Assignment' : 'Create Subject'}
+              </h3>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowSubjectModal(false)} disabled={savingSubject}>
+                X
+              </button>
+            </div>
+            <form onSubmit={handleSaveSubject}>
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">Subject Name *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. Mathematics, Chemistry, Biology"
+                    value={subjectForm.subject_name}
+                    onChange={(e) => setSubjectForm((prev) => ({ ...prev, subject_name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Subject Code (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. MATH-101"
+                    value={subjectForm.subject_code}
+                    onChange={(e) => setSubjectForm((prev) => ({ ...prev, subject_code: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Assign Teacher</label>
+                <select
+                  className="form-select"
+                  value={subjectForm.teacher_id}
+                  onChange={(e) => setSubjectForm((prev) => ({ ...prev, teacher_id: e.target.value }))}
+                >
+                  <option value="">-- Select Teacher (Optional) --</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name}{t.teacher_code ? ` (ID: ${t.teacher_code})` : ''}{t.subject ? ` — ${t.subject}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {teachers.length === 0 && (
+                  <p className="form-help" style={{ color: '#b45309' }}>
+                    No teachers added yet. You can create the subject now and assign a teacher later.
+                  </p>
+                )}
+              </div>
+
+              <div className="form-group">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <label className="form-label" style={{ margin: 0 }}>
+                    Assign Class(es) / Section(s) ({subjectForm.class_ids.length} selected)
+                  </label>
+                  {classes.length > 0 && (
+                    <div style={{ display: 'flex', gap: '8px', fontSize: '0.78rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ padding: '2px 8px', fontSize: '0.74rem' }}
+                        onClick={() => setSubjectForm((prev) => ({ ...prev, class_ids: classes.map((c) => Number(c.id)) }))}
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ padding: '2px 8px', fontSize: '0.74rem' }}
+                        onClick={() => setSubjectForm((prev) => ({ ...prev, class_ids: [] }))}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {classes.length === 0 ? (
+                  <p className="form-help" style={{ color: '#b45309' }}>
+                    No classes created yet. You can create the subject now and assign classes later.
+                  </p>
+                ) : (
+                  <div style={{ maxHeight: '180px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '8px', padding: '8px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: '6px', background: '#f8fafc' }}>
+                    {classes.map((c) => {
+                      const cid = Number(c.id);
+                      const checked = subjectForm.class_ids.includes(cid);
+                      return (
+                        <label
+                          key={cid}
+                          style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer', padding: '3px 4px', borderRadius: '4px', background: checked ? '#dbeafe' : 'transparent' }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const isChecked = e.target.checked;
+                              setSubjectForm((prev) => ({
+                                ...prev,
+                                class_ids: isChecked
+                                  ? [...prev.class_ids, cid]
+                                  : prev.class_ids.filter((id) => id !== cid)
+                              }));
+                            }}
+                          />
+                          <span>{c.class_name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowSubjectModal(false)} disabled={savingSubject}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingSubject}>
+                  {savingSubject ? 'Saving...' : editingSubjectId ? 'Save Subject' : 'Create Subject'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -14,6 +14,20 @@ const initDatabase = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    // Ensure subjects table exists (linked to teacher_id and class_ids JSON array)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS subjects (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        school_id INT NOT NULL,
+        subject_name VARCHAR(120) NOT NULL,
+        subject_code VARCHAR(40) DEFAULT NULL,
+        teacher_id INT DEFAULT NULL,
+        class_ids TEXT DEFAULT NULL,
+        deleted_at DATETIME DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // 2️⃣ Seed default platform settings (INSERT IGNORE avoids duplicates)
     const defaultSettings = [
       ['platform_name', 'School Cloud Platform'],
