@@ -962,6 +962,14 @@ tr:hover td {
 }
 
 /* Dark Tech Section */
+.security-section {
+  width: 100%;
+  max-width: 100%;
+  padding: 0 20px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
 .tech-banner {
   background: #0f172a;
   border-radius: 20px;
@@ -969,12 +977,29 @@ tr:hover td {
   padding: 48px 36px;
   margin: 40px auto;
   max-width: 1200px;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.tech-banner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 32px;
+  align-items: center;
+}
+
+.tech-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .tech-banner h3 {
   font-size: 1.8rem;
   font-weight: 700;
   margin-bottom: 12px;
+  overflow-wrap: break-word;
 }
 
 .tech-banner p {
@@ -1708,9 +1733,40 @@ tr:hover td {
     padding: 44px 16px;
   }
 
+  .security-section {
+    padding: 0;
+  }
+
   .tech-banner {
-    padding: 28px 18px;
-    margin: 24px 16px;
+    padding: 32px 16px;
+    margin: 24px 0;
+    border-radius: 0;
+  }
+
+  .tech-banner-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .tech-banner h3 {
+    font-size: 1.45rem;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+
+  .tech-banner p {
+    font-size: 0.92rem;
+    line-height: 1.55;
+  }
+
+  .tech-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .tech-cta-btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .school-card-minimal {

@@ -630,10 +630,10 @@ export const LandingPage = () => {
       </section>
 
       {/* Security & Tech Banner */}
-      <section id="security" style={{ padding: '0 20px' }}>
+      <section id="security" className="security-section">
         <div className="tech-banner scroll-reveal">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '32px', alignItems: 'center' }}>
-            <div>
+          <div className="tech-banner-grid">
+            <div style={{ minWidth: 0 }}>
               <div style={{ display: 'inline-flex', padding: '6px 12px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', fontSize: '0.78rem', fontWeight: 600, marginBottom: '14px' }}>
                 Enterprise Grade Protection
               </div>
@@ -644,7 +644,7 @@ export const LandingPage = () => {
               <div style={{ display: 'flex', gap: '16px', marginTop: '24px' }}>
                 <button
                   onClick={handlePortalEntry}
-                  className="btn btn-primary"
+                  className="btn btn-primary tech-cta-btn"
                   style={{ padding: '10px 20px', borderRadius: '8px', fontWeight: 600 }}
                 >
                   Access School Portal
@@ -653,7 +653,7 @@ export const LandingPage = () => {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+            <div className="tech-cards-grid">
               <div style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '18px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
                 <Lock size={20} color="#38bdf8" style={{ marginBottom: '8px' }} />
                 <h5 style={{ margin: '0 0 4px 0', fontSize: '0.95rem' }}>Encrypted Credentials</h5>
