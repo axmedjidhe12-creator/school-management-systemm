@@ -676,7 +676,7 @@ const createStudent = async (req, res, next) => {
   }
 };
 
-// POST /api/users/students/bulk (Super Admin - Bulk CSV/Excel Import)
+// POST /api/users/students/bulk (Super Admin - Ultra-fast Batch CSV/Excel Import)
 const bulkImportStudents = async (req, res, next) => {
   const connection = await pool.getConnection();
   try {
@@ -690,10 +690,100 @@ const bulkImportStudents = async (req, res, next) => {
       });
     }
 
+    // 1. Pre-fetch all active students & classes in 2 fast queries (eliminates N+1 queries)
+    const [existingRows] = await connection.query(
+      `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, st.class_id,
+              u.full_name, u.email
+       FROM students st
+       JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
+       WHERE st.school_id = ? AND st.deleted_at IS NULL`,
+      [schoolId]
+    );
+
+    const byAdmission = new Map();
+    const byEmail = new Map();
+    const byNameClass = new Map();
+    for (const s of existingRows) {
+      if (s.admission_no) byAdmission.set(String(s.admission_no).trim().toLowerCase(), s);
+      if (s.email) byEmail.set(String(s.email).trim().toLowerCase(), s);
+      if (s.full_name && s.class_id) {
+        byNameClass.set(`${String(s.full_name).trim().toLowerCase()}__${s.class_id}`, s);
+      }
+    }
+
+    const [classRows] = await connection.query(
+      `SELECT c.id, c.class_name, COALESCE(c.capacity, 40) AS capacity,
+              (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.school_id = ? AND s.deleted_at IS NULL) AS student_count
+       FROM classes c
+       WHERE c.school_id = ? AND c.deleted_at IS NULL
+       ORDER BY c.class_name ASC, c.id ASC`,
+      [schoolId, schoolId]
+    );
+
+    const classById = new Map();
+    const classCounts = new Map();
+    const classesByGradePrefix = new Map();
+    for (const c of classRows) {
+      const cid = Number(c.id);
+      const cap = Math.max(1, Number(c.capacity) || MAX_STUDENTS_PER_SECTION);
+      classById.set(cid, { id: cid, class_name: c.class_name, capacity: cap });
+      classCounts.set(cid, Number(c.student_count || 0));
+      const gp = extractGradePrefix(c.class_name);
+      if (gp) {
+        if (!classesByGradePrefix.has(gp)) classesByGradePrefix.set(gp, []);
+        classesByGradePrefix.get(gp).push({ id: cid, class_name: c.class_name, capacity: cap });
+      }
+    }
+
+    const resolveInMemory = (requestedClassId) => {
+      const cid = Number(requestedClassId);
+      const target = classById.get(cid);
+      if (!target) {
+        return { error: 'Selected class was not found.' };
+      }
+      const curCount = classCounts.get(cid) || 0;
+      if (curCount < target.capacity) {
+        classCounts.set(cid, curCount + 1);
+        return { classId: cid, className: target.class_name, rolledOver: false, fromClassName: null };
+      }
+      const gp = extractGradePrefix(target.class_name);
+      if (gp && classesByGradePrefix.has(gp)) {
+        const sameGrade = classesByGradePrefix.get(gp);
+        const currentIdx = sameGrade.findIndex((c) => c.id === cid);
+        const ordered = currentIdx >= 0
+          ? [...sameGrade.slice(currentIdx + 1), ...sameGrade.slice(0, currentIdx)]
+          : sameGrade;
+        const nextOpen = ordered.find((c) => c.id !== cid && (classCounts.get(c.id) || 0) < c.capacity);
+        if (nextOpen) {
+          classCounts.set(nextOpen.id, (classCounts.get(nextOpen.id) || 0) + 1);
+          return { classId: nextOpen.id, className: nextOpen.class_name, rolledOver: true, fromClassName: target.class_name };
+        }
+      }
+      return {
+        error: `Section "${target.class_name}" wuu buuxsamay (${target.capacity}/${target.capacity} arday), mana jiro section kale oo bannaan.`
+      };
+    };
+
     const imported = [];
     const updated = [];
     const skipped = [];
     const failed = [];
+    const toUpdatePhones = [];
+    const toInsert = [];
+    const passwordHashCache = new Map();
+
+    const getPasswordHash = async (rawPwd) => {
+      const pwd = rawPwd && String(rawPwd).trim() ? String(rawPwd).trim() : 'Password123!';
+      if (passwordHashCache.has(pwd)) return passwordHashCache.get(pwd);
+      const salt = await bcrypt.genSalt(10);
+      const hash = await bcrypt.hash(pwd, salt);
+      passwordHashCache.set(pwd, hash);
+      return hash;
+    };
+
+    const dueDate = new Date();
+    dueDate.setMonth(dueDate.getMonth() + 3);
+    const dueDateStr = dueDate.toISOString().split('T')[0];
 
     for (let i = 0; i < students.length; i++) {
       const row = students[i] || {};
@@ -717,123 +807,162 @@ const bulkImportStudents = async (req, res, next) => {
         ? String(row.email).trim().toLowerCase()
         : `stu_${cleanAdmission.toLowerCase().replace(/[^a-z0-9]/g, '')}_${schoolId}@student.local`;
 
-      try {
-        // 1. Check if student already exists by admission_no, email, or (full_name + class_id)
-        let existingStu = null;
-        if (cleanAdmission) {
-          const [admRows] = await connection.query(
-            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
-             FROM students st
-             JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
-             WHERE st.school_id = ? AND LOWER(TRIM(st.admission_no)) = LOWER(?) AND st.deleted_at IS NULL
-             LIMIT 1`,
-            [schoolId, cleanAdmission]
-          );
-          if (admRows.length > 0) existingStu = admRows[0];
-        }
+      // Match existing student in memory
+      const existingStu =
+        (cleanAdmission && byAdmission.get(cleanAdmission.toLowerCase())) ||
+        (row.email && String(row.email).trim() && byEmail.get(cleanEmail)) ||
+        (cleanName && row.class_id && byNameClass.get(`${cleanName.toLowerCase()}__${row.class_id}`)) ||
+        null;
 
-        if (!existingStu && row.email && String(row.email).trim()) {
-          const [emailRows] = await connection.query(
-            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
-             FROM users u
-             JOIN students st ON st.user_id = u.id AND st.deleted_at IS NULL
-             WHERE u.school_id = ? AND LOWER(u.email) = ? AND u.deleted_at IS NULL
-             LIMIT 1`,
-            [schoolId, cleanEmail]
-          );
-          if (emailRows.length > 0) existingStu = emailRows[0];
-        }
-
-        if (!existingStu && cleanName && row.class_id) {
-          const [nameRows] = await connection.query(
-            `SELECT st.id AS student_id, st.user_id, st.phone, st.admission_no, u.full_name
-             FROM students st
-             JOIN users u ON u.id = st.user_id AND u.deleted_at IS NULL
-             WHERE st.school_id = ? AND st.class_id = ? AND LOWER(TRIM(u.full_name)) = LOWER(?) AND st.deleted_at IS NULL
-             LIMIT 1`,
-            [schoolId, row.class_id, cleanName]
-          );
-          if (nameRows.length > 0) existingStu = nameRows[0];
-        }
-
-        if (existingStu) {
-          if (formattedPhone && formattedPhone !== (existingStu.phone || '')) {
-            await connection.query(
-              `UPDATE students SET phone = ? WHERE id = ? AND school_id = ?`,
-              [formattedPhone, existingStu.student_id, schoolId]
-            );
-            await connection.query(
-              `UPDATE users SET phone = ? WHERE id = ? AND school_id = ?`,
-              [formattedPhone, existingStu.user_id, schoolId]
-            );
-            updated.push({
-              row: rowNum,
-              studentId: existingStu.student_id,
-              full_name: existingStu.full_name,
-              admission_no: existingStu.admission_no,
-              phone: formattedPhone
-            });
-          } else {
-            skipped.push({
-              row: rowNum,
-              full_name: cleanName || existingStu.full_name,
-              email: cleanEmail,
-              admission_no: cleanAdmission || existingStu.admission_no,
-              reason: 'Already Exists / Skipped'
-            });
-          }
-          continue;
-        }
-
-        // 2. New student: require full_name, admission_no, and class_id
-        if (!cleanName || !cleanAdmission || !row.class_id) {
-          failed.push({
-            row: rowNum,
-            full_name: cleanName,
-            email: cleanEmail,
-            admission_no: cleanAdmission,
-            error: 'Missing required fields for new student (full_name, admission_no, or class_id).'
+      if (existingStu) {
+        if (formattedPhone && formattedPhone !== (existingStu.phone || '')) {
+          toUpdatePhones.push({
+            student_id: existingStu.student_id,
+            user_id: existingStu.user_id,
+            phone: formattedPhone
           });
-          continue;
-        }
-
-        await connection.beginTransaction();
-        const { studentId, userId, resolved } = await enrollSingleStudent(connection, schoolId, row);
-        await connection.commit();
-
-        imported.push({
-          row: rowNum,
-          studentId,
-          userId,
-          full_name: cleanName,
-          email: cleanEmail,
-          admission_no: cleanAdmission,
-          phone: formattedPhone,
-          assignedClassId: resolved.classId,
-          assignedClassName: resolved.className,
-          rolledOver: resolved.rolledOver,
-          fromClassName: resolved.fromClassName
-        });
-      } catch (err) {
-        await connection.rollback();
-        if (err.code === 'ER_DUP_ENTRY') {
+          updated.push({
+            row: rowNum,
+            studentId: existingStu.student_id,
+            full_name: existingStu.full_name,
+            admission_no: existingStu.admission_no,
+            phone: formattedPhone
+          });
+        } else {
           skipped.push({
             row: rowNum,
-            full_name: cleanName,
+            full_name: cleanName || existingStu.full_name,
             email: cleanEmail,
-            admission_no: cleanAdmission,
+            admission_no: cleanAdmission || existingStu.admission_no,
             reason: 'Already Exists / Skipped'
           });
-          continue;
         }
+        continue;
+      }
+
+      if (!cleanName || !cleanAdmission || !row.class_id) {
         failed.push({
           row: rowNum,
           full_name: cleanName,
           email: cleanEmail,
           admission_no: cleanAdmission,
-          error: err.message || 'Failed to enroll student.'
+          error: 'Missing required fields for new student (full_name, admission_no, or class_id).'
+        });
+        continue;
+      }
+
+      const resolved = resolveInMemory(row.class_id);
+      if (resolved.error) {
+        failed.push({
+          row: rowNum,
+          full_name: cleanName,
+          email: cleanEmail,
+          admission_no: cleanAdmission,
+          error: resolved.error
+        });
+        continue;
+      }
+
+      const passwordHash = await getPasswordHash(row.password);
+      const parsedTuition = row.tuition_amount !== undefined && row.tuition_amount !== '' && !Number.isNaN(Number(row.tuition_amount))
+        ? Number(row.tuition_amount)
+        : 1500.00;
+
+      // Track in memory to prevent duplicate admission/email within the same batch
+      const placeholder = { student_id: 0, user_id: 0, phone: formattedPhone || '', admission_no: cleanAdmission, full_name: cleanName };
+      byAdmission.set(cleanAdmission.toLowerCase(), placeholder);
+      byEmail.set(cleanEmail, placeholder);
+
+      toInsert.push({
+        rowNum,
+        cleanName,
+        cleanEmail,
+        cleanAdmission,
+        formattedPhone: formattedPhone || null,
+        passwordHash,
+        avatar_url: row.avatar_url || null,
+        parsedTuition,
+        resolved
+      });
+    }
+
+    // 2. Execute all inserts & phone updates in ONE fast transaction
+    if (toInsert.length > 0 || toUpdatePhones.length > 0) {
+      await connection.beginTransaction();
+
+      if (toUpdatePhones.length > 0) {
+        for (const upd of toUpdatePhones) {
+          await connection.query(
+            `UPDATE students SET phone = ? WHERE id = ? AND school_id = ?`,
+            [upd.phone, upd.student_id, schoolId]
+          );
+          await connection.query(
+            `UPDATE users SET phone = ? WHERE id = ? AND school_id = ?`,
+            [upd.phone, upd.user_id, schoolId]
+          );
+        }
+      }
+
+      if (toInsert.length > 0) {
+        const userValues = toInsert.map((item) => [
+          schoolId,
+          item.cleanName,
+          item.cleanEmail,
+          item.formattedPhone,
+          item.passwordHash,
+          'student',
+          item.avatar_url
+        ]);
+        const [userRes] = await connection.query(
+          `INSERT INTO users (school_id, full_name, email, phone, password_hash, role, avatar_url) VALUES ?`,
+          [userValues]
+        );
+        const firstUserId = userRes.insertId;
+
+        const studentValues = toInsert.map((item, idx) => [
+          schoolId,
+          firstUserId + idx,
+          item.resolved.classId,
+          item.cleanAdmission,
+          item.formattedPhone
+        ]);
+        const [stuRes] = await connection.query(
+          `INSERT INTO students (school_id, user_id, class_id, admission_no, phone) VALUES ?`,
+          [studentValues]
+        );
+        const firstStuId = stuRes.insertId;
+
+        const feeValues = toInsert.map((item, idx) => [
+          schoolId,
+          firstStuId + idx,
+          item.parsedTuition,
+          0.00,
+          'unpaid',
+          dueDateStr
+        ]);
+        await connection.query(
+          `INSERT INTO fees (school_id, student_id, amount_due, amount_paid, status, due_date) VALUES ?`,
+          [feeValues]
+        );
+
+        toInsert.forEach((item, idx) => {
+          imported.push({
+            row: item.rowNum,
+            studentId: firstStuId + idx,
+            userId: firstUserId + idx,
+            full_name: item.cleanName,
+            email: item.cleanEmail,
+            admission_no: item.cleanAdmission,
+            phone: item.formattedPhone || '',
+            assignedClassId: item.resolved.classId,
+            assignedClassName: item.resolved.className,
+            rolledOver: item.resolved.rolledOver,
+            fromClassName: item.resolved.fromClassName
+          });
         });
       }
+
+      await connection.commit();
     }
 
     const rolledOverCount = imported.filter((item) => item.rolledOver).length;
@@ -852,6 +981,7 @@ const bulkImportStudents = async (req, res, next) => {
       failed
     });
   } catch (error) {
+    try { await connection.rollback(); } catch (e) { /* ignore */ }
     next(error);
   } finally {
     connection.release();

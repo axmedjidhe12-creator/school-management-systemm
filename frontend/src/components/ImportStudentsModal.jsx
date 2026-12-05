@@ -4,7 +4,7 @@ import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X, Clipboa
 import { apiRequest } from '../services/api';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CHUNK_SIZE = 40;
+const CHUNK_SIZE = 250;
 
 const normalizeHeader = (key = '') =>
   String(key)
