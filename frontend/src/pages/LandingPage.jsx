@@ -723,83 +723,61 @@ export const LandingPage = () => {
       </section>
 
       {/* Built & Maintained By / Developer Section */}
-      <section style={{ padding: '16px 20px 44px', maxWidth: '1200px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-        <div style={{
-          background: '#ffffff',
-          border: '1px solid var(--border)',
-          borderRadius: '18px',
-          padding: '24px',
-          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.05)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '20px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', minWidth: 0, flex: '1 1 280px' }}>
-            {settings.developer_photo_url ? (
-              <img
-                src={settings.developer_photo_url}
-                alt={settings.developer_name || 'Developer'}
-                style={{ width: '74px', height: '74px', borderRadius: '50%', objectFit: 'cover', border: '3px solid #dbeafe', flexShrink: 0 }}
-              />
-            ) : (
-              <div style={{
-                width: '74px',
-                height: '74px',
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #1d4ed8, #2563eb)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 800,
-                fontSize: '1.35rem',
-                border: '3px solid #dbeafe',
-                flexShrink: 0
-              }}>
-                {(settings.developer_name || 'AA').split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
-              </div>
-            )}
+      <section style={{ padding: '16px 16px 44px', maxWidth: '1200px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
+        <div className="developer-card">
+          <div className="developer-main">
+            <div className="developer-photo-frame">
+              {settings.developer_photo_url ? (
+                <img
+                  src={settings.developer_photo_url}
+                  alt={settings.developer_name || 'Developer'}
+                  className="developer-photo-img"
+                />
+              ) : (
+                <div className="developer-photo-fallback">
+                  {(settings.developer_name || 'AA').split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
+                </div>
+              )}
+            </div>
 
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#2563eb', background: '#eff6ff', padding: '3px 9px', borderRadius: '999px', marginBottom: '6px' }}>
+            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#2563eb', background: '#eff6ff', padding: '4px 10px', borderRadius: '999px', marginBottom: '8px' }}>
                 <Code2 size={12} /> Built &amp; Maintained By
               </div>
-              <h4 style={{ margin: '0 0 2px 0', fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+              <h4 style={{ margin: '0 0 4px 0', fontSize: '1.2rem', fontWeight: 800, color: '#0f172a', wordBreak: 'break-word' }}>
                 {settings.developer_name || 'Ahmed Abdi'}
               </h4>
-              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#334155', marginBottom: '8px', wordBreak: 'break-word' }}>
                 {settings.developer_role || 'Full-Stack Software Engineer & System Architect'}
               </div>
-              <p style={{ margin: 0, fontSize: '0.83rem', color: '#64748b', lineHeight: 1.5, maxWidth: '620px' }}>
+              <p style={{ margin: 0, fontSize: '0.86rem', color: '#64748b', lineHeight: 1.55, maxWidth: '620px', wordBreak: 'break-word' }}>
                 {settings.developer_bio || 'Architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'}
               </p>
-            </div>
-          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0 }}>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-sm"
-              style={{
-                background: '#16a34a',
-                color: '#ffffff',
-                borderColor: '#15803d',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '7px',
-                padding: '9px 16px',
-                fontWeight: 700,
-                textDecoration: 'none',
-                borderRadius: '10px'
-              }}
-            >
-              <MessageCircle size={15} /> WhatsApp: {displayPhone}
-            </a>
+              <div style={{ marginTop: '14px' }}>
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-sm developer-wa-btn"
+                  style={{
+                    background: '#16a34a',
+                    color: '#ffffff',
+                    borderColor: '#15803d',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    padding: '9px 16px',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    borderRadius: '10px'
+                  }}
+                >
+                  <MessageCircle size={15} /> WhatsApp: {displayPhone}
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
