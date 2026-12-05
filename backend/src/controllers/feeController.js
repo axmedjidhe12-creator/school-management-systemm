@@ -1,6 +1,6 @@
 const pool = require('../config/db');
 const { sendFeeReceiptEmail } = require('../utils/emailService');
-const { dispatchPhoneNotifications } = require('../utils/phoneService');
+const { dispatchPhoneNotifications, isWhatsAppPaused } = require('../utils/phoneService');
 
 // GET /api/fees
 const getFees = async (req, res, next) => {
@@ -111,11 +111,13 @@ const recordFeePayment = async (req, res, next) => {
       [newPaid, newStatus, feeId, schoolId]
     );
 
-    // Send automated email receipt + individualized phone receipt if requested
+    const paused = await isWhatsAppPaused(schoolId);
+
+    // Payment receipt messaging is deferred/paused when school's whatsapp_paused is enabled
     let whatsappQueue = [];
-    if (notify_student) {
+    if (notify_student && !paused) {
       if (fee.student_email && !fee.student_email.endsWith('.local')) {
-        await sendFeeReceiptEmail({
+        sendFeeReceiptEmail({
           school_id: schoolId,
           to: fee.student_email,
           studentName: fee.student_name,
@@ -123,7 +125,7 @@ const recordFeePayment = async (req, res, next) => {
           amountDue,
           balance: newBalance,
           status: newStatus
-        });
+        }).catch((err) => console.error('Fee receipt email error:', err.message));
       }
 
       whatsappQueue = await dispatchPhoneNotifications(
@@ -136,13 +138,16 @@ const recordFeePayment = async (req, res, next) => {
             message: `Rasiidka Lacag Bixinta: Ardayga ${fee.student_name} (${fee.admission_no}) waxaa laga qabtay ${Number(payment_amount).toFixed(2)} Birr. Wadarta la bixiyay: ${newPaid.toFixed(2)} Birr, Haraaga: ${newBalance.toFixed(2)} Birr (${newStatus.toUpperCase()}).`
           }
         ],
-        { schoolId }
+        { schoolId, paused: false }
       );
     }
 
     res.json({
       success: true,
-      message: 'Payment recorded successfully.',
+      message: paused
+        ? 'Payment recorded successfully. Receipt messaging is currently paused; Student Portal updated.'
+        : 'Payment recorded successfully.',
+      whatsappPaused: paused,
       fee: {
         id: feeId,
         amount_due: amountDue,

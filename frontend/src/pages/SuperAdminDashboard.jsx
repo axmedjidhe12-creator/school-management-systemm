@@ -610,23 +610,37 @@ export const SuperAdminDashboard = () => {
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     try {
-      const res = await apiRequest(`/fees/${paymentModal.fee.id}/pay`, {
+      const targetFeeId = paymentModal.fee.id;
+      const res = await apiRequest(`/fees/${targetFeeId}/pay`, {
         method: 'POST',
         body: JSON.stringify({
           payment_amount: paymentModal.amount,
           notify_student: paymentModal.notify
         })
       });
-      setPaymentModal({ show: false, fee: null, amount: '', notify: true });
-      showNotification('Tuition payment recorded successfully.');
-      if (Array.isArray(res.whatsappQueue) && res.whatsappQueue.length > 0) {
+      setPaymentModal({ show: false, fee: null, amount: '', notify: false });
+      if (res.fee) {
+        setFees((prev) =>
+          prev.map((f) =>
+            Number(f.id) === Number(targetFeeId)
+              ? {
+                  ...f,
+                  amount_paid: res.fee.amount_paid,
+                  balance: res.fee.balance,
+                  status: res.fee.status
+                }
+              : f
+          )
+        );
+      }
+      showNotification(res.message || 'Tuition payment recorded successfully.');
+      if (!res.whatsappPaused && Array.isArray(res.whatsappQueue) && res.whatsappQueue.length > 0) {
         setWaModal({
           open: true,
           title: 'Fee Receipt — WhatsApp Dispatch',
           queue: res.whatsappQueue
         });
       }
-      loadData();
     } catch (err) {
       alert(err.message);
     }
@@ -2641,17 +2655,32 @@ export const SuperAdminDashboard = () => {
                 />
               </div>
 
-              <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
-                  type="checkbox"
-                  id="notifyReceipt"
-                  checked={paymentModal.notify}
-                  onChange={(e) => setPaymentModal({ ...paymentModal, notify: e.target.checked })}
-                />
-                <label htmlFor="notifyReceipt" style={{ fontSize: '0.85rem', cursor: 'pointer' }}>
-                  Send automated payment receipt to student email
-                </label>
-              </div>
+              {schoolInfo.whatsapp_paused !== false && schoolInfo.whatsapp_paused !== 0 ? (
+                <div style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#92400e',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  fontSize: '0.82rem',
+                  marginBottom: '12px',
+                  fontWeight: 600
+                }}>
+                  Receipt Messaging: Paused / Scheduled Later — Rasiidka dibadda (WhatsApp / Email) hadda waa la hakiyay; lacag-bixintu waxay si toos ah uga muuqanaysaa Student Portal-ka.
+                </div>
+              ) : (
+                <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="checkbox"
+                    id="notifyReceipt"
+                    checked={paymentModal.notify}
+                    onChange={(e) => setPaymentModal({ ...paymentModal, notify: e.target.checked })}
+                  />
+                  <label htmlFor="notifyReceipt" style={{ fontSize: '0.85rem', cursor: 'pointer' }}>
+                    Send payment receipt notification (Phone / WhatsApp)
+                  </label>
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setPaymentModal({ show: false, fee: null, amount: '', notify: true })}>Cancel</button>

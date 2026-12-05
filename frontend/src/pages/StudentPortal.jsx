@@ -1,8 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { printTableReport } from '../utils/printTableReport';
-import { Award, CalendarCheck, Banknote, CheckCircle2, AlertTriangle, Clock, Printer } from 'lucide-react';
+import { Award, CalendarCheck, Banknote, AlertTriangle, Printer, RefreshCw } from 'lucide-react';
+
+const getLetterGrade = (score) => {
+  const n = Number(score);
+  if (!Number.isFinite(n)) return '-';
+  if (n >= 90) return 'A+';
+  if (n >= 80) return 'A';
+  if (n >= 70) return 'B';
+  if (n >= 60) return 'C';
+  if (n >= 50) return 'D';
+  return 'F';
+};
 
 export const StudentPortal = () => {
   const { user } = useAuth();
@@ -13,32 +24,33 @@ export const StudentPortal = () => {
   const [fees, setFees] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const loadStudentData = async () => {
-      try {
-        const [examRes, attRes, feeRes] = await Promise.all([
-          apiRequest('/exams'),
-          apiRequest('/attendance'),
-          apiRequest('/fees')
-        ]);
+  const loadStudentData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [examRes, attRes, feeRes] = await Promise.all([
+        apiRequest('/exams'),
+        apiRequest('/attendance'),
+        apiRequest('/fees')
+      ]);
 
-        if (examRes.success) {
-          const loadedExams = examRes.exams || [];
-          setExams(loadedExams);
-          setRankings(examRes.rankings || {});
-          const firstTerm = loadedExams.length > 0 ? loadedExams[0].term : 'Term 1 - 2026';
-          setSelectedTerm(firstTerm);
-        }
-        if (attRes.success) setAttendance(attRes.attendance);
-        if (feeRes.success) setFees(feeRes.fees);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
+      if (examRes.success) {
+        const loadedExams = examRes.exams || [];
+        setExams(loadedExams);
+        setRankings(examRes.rankings || {});
+        setSelectedTerm((prev) => prev || (loadedExams.length > 0 ? loadedExams[0].term : 'Term 1 - 2026'));
       }
-    };
-    loadStudentData();
+      if (attRes.success) setAttendance(attRes.attendance || []);
+      if (feeRes.success) setFees(feeRes.fees || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadStudentData();
+  }, [loadStudentData]);
 
   const availableTerms = Array.from(new Set(exams.map((e) => e.term).filter(Boolean)));
   const activeTerm = selectedTerm || availableTerms[0] || 'Term 1 - 2026';
@@ -73,9 +85,20 @@ export const StudentPortal = () => {
               Admission No: <strong>{user.admission_no}</strong> • Class: <strong>{user.class_name || 'Enrolled'}</strong>
             </p>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Cumulative Average</span>
-            <div style={{ fontSize: '2rem', fontWeight: 800 }}>{averagePoints} {averagePoints !== 'N/A' && '/ 100'}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ background: 'rgba(255,255,255,0.18)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.35)' }}
+              onClick={loadStudentData}
+              disabled={loading}
+            >
+              <RefreshCw size={14} /> {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <div style={{ textAlign: 'right' }}>
+              <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Cumulative Average</span>
+              <div style={{ fontSize: '2rem', fontWeight: 800 }}>{averagePoints} {averagePoints !== 'N/A' && '/ 100'}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -138,10 +161,15 @@ export const StudentPortal = () => {
             <Banknote size={24} />
           </div>
           <div>
-            <div className="stat-title">Fee Balance</div>
+            <div className="stat-title">Fee Balance &amp; Status</div>
             <div className="stat-value" style={{ color: feeRecord?.balance > 0 ? '#dc2626' : '#059669' }}>
               {feeRecord ? Number(feeRecord.balance).toFixed(2) : '0.00'} Birr
             </div>
+            {feeRecord && (
+              <span className={`badge badge-${feeRecord.status}`} style={{ marginTop: '4px', display: 'inline-block' }}>
+                {String(feeRecord.status || 'unpaid').toUpperCase()}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -177,7 +205,7 @@ export const StudentPortal = () => {
                 printTableReport({
                   title: `${user.full_name} — Academic Exam Report (${activeTerm})`,
                   subtitle: `Admission No: ${user.admission_no || '-'} • Class: ${user.class_name || '-'} • Section Rank: ${studentRankInfo?.section_rank ? `${studentRankInfo.section_rank}/${studentRankInfo.section_total}` : 'Pending'} • Grade Rank: ${studentRankInfo?.grade_rank ? `${studentRankInfo.grade_rank}/${studentRankInfo.grade_total}` : 'Pending'}`,
-                  columns: ['#', 'Subject', 'Term', 'Exam 1 (20)', 'Exam 2 (20)', 'Book Eval (10)', 'Final (50)', 'Total / 100', 'Remarks'],
+                  columns: ['#', 'Subject', 'Term', 'Exam 1 (20)', 'Exam 2 (20)', 'Book Eval (10)', 'Final (50)', 'Total / 100', 'Grade', 'Remarks'],
                   rows: termExams.map((ex, i) => [
                     i + 1,
                     ex.subject,
@@ -187,6 +215,7 @@ export const StudentPortal = () => {
                     ex.book_evaluation ?? '-',
                     ex.final_marks ?? '-',
                     ex.points,
+                    getLetterGrade(ex.points),
                     ex.remarks || ''
                   ])
                 })
@@ -208,12 +237,13 @@ export const StudentPortal = () => {
                 <th>Book Eval (10)</th>
                 <th>Final (50)</th>
                 <th>Total / 100</th>
+                <th>Grade</th>
                 <th>Teacher Performance Remarks</th>
               </tr>
             </thead>
             <tbody>
               {termExams.length === 0 ? (
-                <tr><td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No exam marks recorded yet.</td></tr>
+                <tr><td colSpan="9" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No exam marks recorded yet.</td></tr>
               ) : (
                 termExams.map((ex) => (
                   <tr key={ex.id}>
@@ -231,6 +261,9 @@ export const StudentPortal = () => {
                       }}>
                         {ex.points}
                       </span> / 100
+                    </td>
+                    <td>
+                      <span className="badge badge-paid">{getLetterGrade(ex.points)}</span>
                     </td>
                     <td>
                       <em style={{ color: 'var(--secondary)' }}>
