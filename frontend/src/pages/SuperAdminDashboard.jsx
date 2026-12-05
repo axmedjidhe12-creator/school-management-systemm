@@ -351,6 +351,43 @@ export const SuperAdminDashboard = () => {
           setSelectedSectionView(null);
         }
         showNotification(`Grade "${deleteConfirmModal.name}" (${classIds.length} section(s)) moved to Recycle Bin.`);
+      } else if (deleteConfirmModal.type === 'bulk_teachers') {
+        const targetTeachers = deleteConfirmModal.teachers || [];
+        const teacherIds = targetTeachers.map((t) => Number(t.id)).filter((n) => Number.isFinite(n) && n > 0);
+        if (teacherIds.length > 0) {
+          const prevTeachers = teachers;
+          const prevTrash = trash;
+          const prevStats = stats;
+          const prevClasses = classes;
+          const idSet = new Set(teacherIds);
+          const nowIso = new Date().toISOString();
+
+          // Optimistic instant update (no heavy loadData refetch)
+          setTeachers((prev) => prev.filter((t) => !idSet.has(Number(t.id))));
+          setTrash((prev) => ({
+            ...prev,
+            users: [
+              ...targetTeachers.map((t) => ({ ...t, role: 'teacher', deleted_at: nowIso })),
+              ...(prev.users || [])
+            ]
+          }));
+          setStats((prev) => prev ? { ...prev, total_teachers: Math.max(0, Number(prev.total_teachers || 0) - teacherIds.length) } : prev);
+          setClasses((prev) => prev.map((c) => (idSet.has(Number(c.teacher_id)) ? { ...c, teacher_id: null, teacher_name: null } : c)));
+
+          try {
+            const res = await apiRequest('/users/teachers/bulk-delete', {
+              method: 'POST',
+              body: JSON.stringify({ teacherIds })
+            });
+            showNotification(res.message || `${teacherIds.length} teacher(s) moved to Recycle Bin.`);
+          } catch (apiErr) {
+            setTeachers(prevTeachers);
+            setTrash(prevTrash);
+            setStats(prevStats);
+            setClasses(prevClasses);
+            throw apiErr;
+          }
+        }
       }
       setDeleteConfirmModal(null);
     } catch (err) {
@@ -528,15 +565,47 @@ export const SuperAdminDashboard = () => {
     return found ? found.sections : [];
   }, [gradeGroups, selectedGradeView]);
 
-  // 4. USER DELETE & RESTORE
+  // 4. USER DELETE & RESTORE (Optimistic instant removal with rollback)
   const handleDeleteUser = async (id, name) => {
-    if (!window.confirm(`Are you sure you want to soft-delete "${name}"? You can restore it anytime.`)) return;
+    if (!window.confirm(`Are you sure you want to soft-delete "${name}"? You can restore it anytime from Recycle Bin.`)) return;
+
+    const targetId = Number(id);
+    const removedTeacher = teachers.find((t) => Number(t.id) === targetId);
+    const removedStudent = students.find((s) => Number(s.user_id) === targetId);
+    const prevTeachers = teachers;
+    const prevStudents = students;
+    const prevTrash = trash;
+    const prevStats = stats;
+    const prevClasses = classes;
+    const nowIso = new Date().toISOString();
+
+    if (removedTeacher) {
+      setTeachers((prev) => prev.filter((t) => Number(t.id) !== targetId));
+      setTrash((prev) => ({
+        ...prev,
+        users: [{ ...removedTeacher, role: 'teacher', deleted_at: nowIso }, ...(prev.users || [])]
+      }));
+      setStats((prev) => prev ? { ...prev, total_teachers: Math.max(0, Number(prev.total_teachers || 0) - 1) } : prev);
+      setClasses((prev) => prev.map((c) => (Number(c.teacher_id) === targetId ? { ...c, teacher_id: null, teacher_name: null } : c)));
+    } else if (removedStudent) {
+      setStudents((prev) => prev.filter((s) => Number(s.user_id) !== targetId));
+      setTrash((prev) => ({
+        ...prev,
+        users: [{ ...removedStudent, id: removedStudent.user_id, role: 'student', deleted_at: nowIso }, ...(prev.users || [])]
+      }));
+      setStats((prev) => prev ? { ...prev, total_students: Math.max(0, Number(prev.total_students || 0) - 1) } : prev);
+    }
+
     try {
       await apiRequest(`/users/${id}`, { method: 'DELETE' });
-      showNotification(`"${name}" soft-deleted.`);
-      loadData();
+      showNotification(`"${name}" moved to Recycle Bin.`);
     } catch (err) {
-      alert(err.message);
+      setTeachers(prevTeachers);
+      setStudents(prevStudents);
+      setTrash(prevTrash);
+      setStats(prevStats);
+      setClasses(prevClasses);
+      alert(err.message || 'Delete failed.');
     }
   };
 
@@ -1339,6 +1408,25 @@ export const SuperAdminDashboard = () => {
                   onClick={() => setShowImportTeachersModal(true)}
                 >
                   <Plus size={15} /> Import Teachers
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
+                  disabled={filteredTeachers.length === 0}
+                  onClick={() =>
+                    setDeleteConfirmModal({
+                      type: 'bulk_teachers',
+                      name: teacherSearch.trim()
+                        ? `${filteredTeachers.length} filtered teacher(s)`
+                        : `All ${filteredTeachers.length} teacher(s)`,
+                      teachers: filteredTeachers,
+                      sectionsCount: filteredTeachers.length,
+                      studentCount: 0
+                    })
+                  }
+                >
+                  <Trash2 size={14} /> Delete All{teacherSearch.trim() ? ` (${filteredTeachers.length})` : ''}
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={handleOpenNewTeacherModal}>
                   <Plus size={16} /> Add Teacher
@@ -2719,7 +2807,11 @@ export const SuperAdminDashboard = () => {
           <div className="modal-box" style={{ maxWidth: '460px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 style={{ fontSize: '1.08rem', fontWeight: 700, margin: 0, color: 'var(--danger)' }}>
-                {deleteConfirmModal.type === 'grade' ? 'Delete Grade Level' : 'Delete Section'}
+                {deleteConfirmModal.type === 'grade'
+                  ? 'Delete Grade Level'
+                  : deleteConfirmModal.type === 'bulk_teachers'
+                    ? 'Delete All Teachers'
+                    : 'Delete Section'}
               </h3>
               <button
                 type="button"
@@ -2736,8 +2828,14 @@ export const SuperAdminDashboard = () => {
                 <strong>{deleteConfirmModal.name}</strong>?
               </p>
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 12px', marginBottom: '12px', fontSize: '0.85rem', color: '#991b1b' }}>
-                <div><strong>Affected Sections:</strong> {deleteConfirmModal.sectionsCount}</div>
-                <div><strong>Enrolled Students:</strong> {deleteConfirmModal.studentCount}</div>
+                {deleteConfirmModal.type === 'bulk_teachers' ? (
+                  <div><strong>Teachers to Move to Recycle Bin:</strong> {deleteConfirmModal.sectionsCount}</div>
+                ) : (
+                  <>
+                    <div><strong>Affected Sections:</strong> {deleteConfirmModal.sectionsCount}</div>
+                    <div><strong>Enrolled Students:</strong> {deleteConfirmModal.studentCount}</div>
+                  </>
+                )}
               </div>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 0 }}>
                 Tani waa <strong>Soft Delete</strong> — waxaa loo rari doonaa <strong>Recycle Bin</strong> waana la soo celin karaa (Restore) markasta haddii loo baahdo.

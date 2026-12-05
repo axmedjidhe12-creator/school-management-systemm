@@ -876,6 +876,50 @@ const deleteUser = async (req, res, next) => {
   }
 };
 
+// POST /api/users/teachers/bulk-delete (Super Admin - Fast single-query soft-delete for teachers)
+const bulkDeleteTeachers = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const schoolId = req.user.school_id;
+    const { teacherIds = [] } = req.body;
+    const numericIds = Array.isArray(teacherIds)
+      ? teacherIds.map((id) => Number(id)).filter((n) => Number.isFinite(n) && n > 0 && n !== Number(req.user.id))
+      : [];
+
+    if (numericIds.length === 0) {
+      return res.json({ success: true, deletedCount: 0, message: 'No teachers selected to delete.' });
+    }
+
+    await connection.beginTransaction();
+
+    const [delRes] = await connection.query(
+      `UPDATE users
+       SET deleted_at = NOW()
+       WHERE school_id = ? AND role = 'teacher' AND deleted_at IS NULL AND id IN (?)`,
+      [schoolId, numericIds]
+    );
+
+    await connection.query(
+      `UPDATE classes
+       SET teacher_id = NULL
+       WHERE school_id = ? AND teacher_id IN (?)`,
+      [schoolId, numericIds]
+    );
+
+    await connection.commit();
+    res.json({
+      success: true,
+      deletedCount: delRes.affectedRows,
+      message: `${delRes.affectedRows} teacher(s) moved to Recycle Bin.`
+    });
+  } catch (error) {
+    await connection.rollback();
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
 // GET /api/users/trash (Super Admin - View soft-deleted records)
 const getTrashRecords = async (req, res, next) => {
   try {
@@ -1055,6 +1099,7 @@ module.exports = {
   bulkImportStudents,
   updateStudent,
   deleteUser,
+  bulkDeleteTeachers,
   getTrashRecords,
   restoreRecord,
   restoreAllRecords

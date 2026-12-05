@@ -10,6 +10,7 @@ const {
   bulkImportStudents,
   updateStudent,
   deleteUser,
+  bulkDeleteTeachers,
   getTrashRecords,
   restoreRecord,
   restoreAllRecords
@@ -25,6 +26,7 @@ router.get('/students', getStudents);
 // Super admin user management
 router.post('/teachers', requireRole('super_admin'), createTeacher);
 router.post('/teachers/bulk', requireRole('super_admin'), bulkImportTeachers);
+router.post('/teachers/bulk-delete', requireRole('super_admin'), bulkDeleteTeachers);
 router.put('/teachers/:id', requireRole('super_admin'), updateTeacher);
 router.post('/students', requireRole('super_admin'), createStudent);
 router.post('/students/bulk', requireRole('super_admin'), bulkImportStudents);
