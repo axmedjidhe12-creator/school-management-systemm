@@ -75,6 +75,17 @@ const initDatabase = async () => {
       );
     }
 
+    await pool.query(
+      `UPDATE platform_settings
+       SET setting_value = '+251 77 704 1477'
+       WHERE setting_key = 'contact_phone' AND (setting_value LIKE '%786954054%' OR setting_value LIKE '%5000000%')`
+    );
+    await pool.query(
+      `UPDATE platform_settings
+       SET setting_value = '2 years of experience architecting scalable multi-tenant school management platforms with React.js, Node.js/Express, and MySQL.'
+       WHERE setting_key = 'developer_bio' AND setting_value LIKE 'Architecting scalable%'`
+    );
+
     // 3️⃣ Ensure exams_performance has breakdown columns (20 Exam1 + 20 Exam2 + 10 Book Eval + 50 Final = 100)
     const breakdownColumns = [
       { name: 'exam1_marks', def: 'DECIMAL(5, 2) DEFAULT NULL AFTER `subject`' },

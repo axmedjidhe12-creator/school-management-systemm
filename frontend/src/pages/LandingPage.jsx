@@ -147,11 +147,11 @@ export const LandingPage = () => {
   };
 
   const { settings, schools, metrics } = platformData;
-  const whatsappDigits = String(settings.contact_phone || '+251777041477').replace(/\D/g, '') || '251777041477';
+  const rawPhone = String(settings.contact_phone || '').trim();
+  const isOldPlaceholder = !rawPhone || rawPhone.includes('5000000') || rawPhone.includes('786954054');
+  const displayPhone = isOldPlaceholder ? '+251 77 704 1477' : rawPhone;
+  const whatsappDigits = displayPhone.replace(/\D/g, '') || '251777041477';
   const whatsappUrl = `https://wa.me/${whatsappDigits}`;
-  const displayPhone = settings.contact_phone && settings.contact_phone !== '+252 61 5000000'
-    ? settings.contact_phone
-    : '+251 77 704 1477';
 
   return (
     <div className="landing-page">
