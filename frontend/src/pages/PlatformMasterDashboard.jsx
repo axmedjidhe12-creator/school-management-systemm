@@ -103,7 +103,7 @@ export const PlatformMasterDashboard = () => {
       if (settingsRes.status === 'fulfilled' && settingsRes.value.success && settingsRes.value.settings) {
         setPlatformDesign(settingsRes.value.settings);
         if (settingsRes.value.settings.theme_color) {
-          document.documentElement.style.setProperty('--primary', settings.value?.settings?.theme_color || settingsRes.value.settings.theme_color);
+          document.documentElement.style.setProperty('--primary', settingsRes.value.settings.theme_color);
         }
       }
     } catch (err) {

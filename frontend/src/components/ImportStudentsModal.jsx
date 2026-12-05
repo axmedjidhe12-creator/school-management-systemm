@@ -85,7 +85,10 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   const [pasteText, setPasteText] = useState('');
   const [defaultClassId, setDefaultClassId] = useState('');
   const [fileName, setFileName] = useState('');
+  const [rawInputRows, setRawInputRows] = useState([]);
+  const [localClasses, setLocalClasses] = useState([]);
   const [parsedRows, setParsedRows] = useState([]);
+  const [creatingClasses, setCreatingClasses] = useState(false);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [importResult, setImportResult] = useState(null);
@@ -93,9 +96,13 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
   if (!isOpen) return null;
 
+  const activeClasses = localClasses.length > 0 ? localClasses : (classes || []);
+
   const resetState = () => {
     setFileName('');
     setPasteText('');
+    setRawInputRows([]);
+    setLocalClasses([]);
     setParsedRows([]);
     setImportResult(null);
     setParseError('');
@@ -153,7 +160,9 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     XLSX.writeFile(wb, 'students_import_template.xlsx');
   };
 
-  const processNormalizedRows = (rawObjects) => {
+  const processNormalizedRows = (rawObjects, classListOverride = null) => {
+    setRawInputRows(rawObjects);
+    const availableClasses = classListOverride || activeClasses;
     const byEmail = new Map();
     const byAdmission = new Map();
     const byNameClass = new Map();
@@ -168,14 +177,19 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
     const seenEmails = new Set();
     const seenAdmissions = new Set();
-    const fallbackClass = defaultClassId ? classes.find((c) => String(c.id) === String(defaultClassId)) : null;
+    const fallbackClass = defaultClassId ? availableClasses.find((c) => String(c.id) === String(defaultClassId)) : null;
 
     const validated = rawObjects.map((raw, idx) => {
       const rowNumber = idx + 2;
       const norm = normalizeRow(raw);
       const errors = [];
 
-      const matchedClass = matchClass(classes, norm) || fallbackClass;
+      const matchedClass = matchClass(availableClasses, norm) || fallbackClass;
+      const requestedClassName = norm.classText
+        ? norm.classText
+        : norm.grade
+          ? `${/^\d+$/.test(norm.grade) ? `Grade ${norm.grade}` : norm.grade}${norm.section ? `-${norm.section.replace(/^section\s+/i, '').trim()}` : ''}`
+          : '';
 
       // Check existing student by Admission No, Email, or (Name + Class)
       const existingStu =
@@ -221,8 +235,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
       if (!matchedClass) {
         errors.push(
-          norm.classText || norm.grade
-            ? `Class "${norm.classText || `${norm.grade}${norm.section ? '-' + norm.section : ''}`}" not found`
+          requestedClassName
+            ? `Class "${requestedClassName}" not found`
             : 'Missing grade/section or class'
         );
       }
@@ -248,7 +262,9 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         phone: norm.phone,
         classDisplay: matchedClass
           ? matchedClass.class_name
-          : norm.classText || [norm.grade, norm.section].filter(Boolean).join('-') || '—',
+          : requestedClassName || '—',
+        requestedClassName,
+        missingClass: !matchedClass && Boolean(requestedClassName),
         class_id: matchedClass ? matchedClass.id : null,
         tuition_amount,
         password: norm.password,
@@ -258,6 +274,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     });
 
     setParsedRows(validated);
+    return validated;
   };
 
   const handleFileUpload = (e) => {
@@ -336,12 +353,45 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   const updateRows = parsedRows.filter((r) => r.status === 'update');
   const skippedRows = parsedRows.filter((r) => r.status === 'skipped');
   const errorRows = parsedRows.filter((r) => r.status === 'error');
+  const missingClassNames = Array.from(
+    new Map(
+      parsedRows
+        .filter((r) => r.missingClass && r.requestedClassName)
+        .map((r) => [r.requestedClassName.trim().toLowerCase(), r.requestedClassName.trim()])
+    ).values()
+  );
 
-  const handleImportValid = async () => {
-    if (actionableRows.length === 0) return;
+  const handleCreateMissingClassesAndImport = async (autoImportAfter = true) => {
+    if (missingClassNames.length === 0) return;
+    setCreatingClasses(true);
+    setParseError('');
+    try {
+      const res = await apiRequest('/classes/ensure-missing', {
+        method: 'POST',
+        body: JSON.stringify({ classNames: missingClassNames, default_capacity: 40 })
+      });
+      const updatedClasses = res.classes || [];
+      setLocalClasses(updatedClasses);
+      const revalidated = processNormalizedRows(rawInputRows, updatedClasses);
+      if (autoImportAfter) {
+        const readyRows = revalidated.filter((r) => r.status === 'new' || r.status === 'update');
+        if (readyRows.length > 0) {
+          await handleImportValid(readyRows);
+        }
+      }
+    } catch (err) {
+      setParseError(err.message || 'Could not create missing classes.');
+    } finally {
+      setCreatingClasses(false);
+    }
+  };
+
+  const handleImportValid = async (rowsOverride = null) => {
+    const targetRows = Array.isArray(rowsOverride) ? rowsOverride : actionableRows;
+    if (targetRows.length === 0) return;
     setImporting(true);
     setParseError('');
-    setProgress({ current: 0, total: actionableRows.length });
+    setProgress({ current: 0, total: targetRows.length });
 
     let totalImported = 0;
     let totalUpdated = 0;
@@ -350,8 +400,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     const allFailed = [];
 
     try {
-      for (let start = 0; start < actionableRows.length; start += CHUNK_SIZE) {
-        const slice = actionableRows.slice(start, start + CHUNK_SIZE);
+      for (let start = 0; start < targetRows.length; start += CHUNK_SIZE) {
+        const slice = targetRows.slice(start, start + CHUNK_SIZE);
         const payload = slice.map((r) => ({
           rowNumber: r.rowNumber,
           full_name: r.full_name,
@@ -377,8 +427,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         }
 
         setProgress({
-          current: Math.min(start + slice.length, actionableRows.length),
-          total: actionableRows.length
+          current: Math.min(start + slice.length, targetRows.length),
+          total: targetRows.length
         });
       }
 
@@ -732,22 +782,39 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           </>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
-          <button type="button" className="btn btn-outline" onClick={handleClose} disabled={importing}>
-            {importResult ? 'Close' : 'Cancel'}
-          </button>
-          {!importResult && parsedRows.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleImportValid}
-              disabled={importing || actionableRows.length === 0}
-            >
-              {importing
-                ? `Processing ${progress.current} of ${progress.total}...`
-                : `Save ${actionableRows.length} Student${actionableRows.length === 1 ? '' : 's'}`}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
+          <div>
+            {!importResult && missingClassNames.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb' }}
+                onClick={() => handleCreateMissingClassesAndImport(true)}
+                disabled={creatingClasses || importing}
+              >
+                {creatingClasses
+                  ? 'Creating Missing Classes...'
+                  : `Create ${missingClassNames.length} Missing Class${missingClassNames.length === 1 ? '' : 'es'} & Import`}
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="btn btn-outline" onClick={handleClose} disabled={importing || creatingClasses}>
+              {importResult ? 'Close' : 'Cancel'}
             </button>
-          )}
+            {!importResult && parsedRows.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleImportValid()}
+                disabled={importing || creatingClasses || actionableRows.length === 0}
+              >
+                {importing
+                  ? `Processing ${progress.current} of ${progress.total}...`
+                  : `Save ${actionableRows.length} Student${actionableRows.length === 1 ? '' : 's'}`}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

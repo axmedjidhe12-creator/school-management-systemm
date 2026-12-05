@@ -351,6 +351,59 @@ const configureGradeStructure = async (req, res, next) => {
   }
 };
 
+// POST /api/classes/ensure-missing (Super Admin - Auto-create missing classes during import)
+const ensureMissingClasses = async (req, res, next) => {
+  try {
+    const schoolId = req.user.school_id;
+    const { classNames = [], default_capacity = 40 } = req.body;
+    const cleanNames = Array.isArray(classNames)
+      ? Array.from(new Set(classNames.map((n) => String(n || '').trim()).filter(Boolean)))
+      : [];
+
+    const cap = Math.max(1, Math.min(500, Number(default_capacity) || 40));
+
+    if (cleanNames.length > 0) {
+      const [existing] = await pool.query(
+        `SELECT class_name FROM classes WHERE school_id = ? AND deleted_at IS NULL`,
+        [schoolId]
+      );
+      const existingLower = new Set(existing.map((c) => String(c.class_name || '').trim().toLowerCase()));
+
+      const toInsert = [];
+      for (const name of cleanNames) {
+        if (!existingLower.has(name.toLowerCase())) {
+          toInsert.push([schoolId, name, null, cap]);
+          existingLower.add(name.toLowerCase());
+        }
+      }
+
+      if (toInsert.length > 0) {
+        await pool.query(
+          `INSERT INTO classes (school_id, class_name, teacher_id, capacity) VALUES ?`,
+          [toInsert]
+        );
+      }
+    }
+
+    const [updatedClasses] = await pool.query(
+      `SELECT c.id, c.school_id, c.class_name, c.teacher_id, COALESCE(c.capacity, 40) AS capacity,
+              (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.deleted_at IS NULL) AS student_count
+       FROM classes c
+       WHERE c.school_id = ? AND c.deleted_at IS NULL
+       ORDER BY c.class_name ASC, c.id ASC`,
+      [schoolId]
+    );
+
+    res.status(201).json({
+      success: true,
+      classes: updatedClasses,
+      message: `Missing classes ensured (${updatedClasses.length} total active classes).`
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getClasses,
   createClass,
@@ -358,5 +411,6 @@ module.exports = {
   deleteClass,
   deleteGrade,
   seedStandardGrades,
-  configureGradeStructure
+  configureGradeStructure,
+  ensureMissingClasses
 };
