@@ -2967,9 +2967,26 @@ export const SuperAdminDashboard = () => {
         onClose={() => setShowImportStudentsModal(false)}
         classes={classes}
         existingStudents={students}
+        onClassesCreated={(updatedClasses) => {
+          if (Array.isArray(updatedClasses)) {
+            setClasses(updatedClasses);
+            setStats((prev) => prev ? { ...prev, total_classes: updatedClasses.length } : prev);
+          }
+        }}
         onImportSuccess={async (res) => {
           if (res?.message) showNotification(res.message);
-          await loadData();
+          const [stuRes, clsRes] = await Promise.allSettled([
+            apiRequest('/users/students'),
+            apiRequest('/classes')
+          ]);
+          if (stuRes.status === 'fulfilled' && stuRes.value.success) {
+            setStudents(stuRes.value.students);
+            setStats((prev) => prev ? { ...prev, total_students: stuRes.value.students.length } : prev);
+          }
+          if (clsRes.status === 'fulfilled' && clsRes.value.success) {
+            setClasses(clsRes.value.classes);
+            setStats((prev) => prev ? { ...prev, total_classes: clsRes.value.classes.length } : prev);
+          }
         }}
       />
       {/* MODAL: BULK IMPORT TEACHERS (CSV / EXCEL) */}
@@ -2980,7 +2997,22 @@ export const SuperAdminDashboard = () => {
         existingTeachers={teachers}
         onImportSuccess={async (res) => {
           if (res?.message) showNotification(res.message);
-          await loadData();
+          const [tRes, sRes, cRes] = await Promise.allSettled([
+            apiRequest('/users/teachers'),
+            apiRequest('/subjects'),
+            apiRequest('/classes')
+          ]);
+          if (tRes.status === 'fulfilled' && tRes.value.success) {
+            setTeachers(tRes.value.teachers);
+            setStats((prev) => prev ? { ...prev, total_teachers: tRes.value.teachers.length } : prev);
+          }
+          if (sRes.status === 'fulfilled' && sRes.value.success) {
+            setSubjects(sRes.value.subjects || []);
+          }
+          if (cRes.status === 'fulfilled' && cRes.value.success) {
+            setClasses(cRes.value.classes);
+            setStats((prev) => prev ? { ...prev, total_classes: cRes.value.classes.length } : prev);
+          }
         }}
       />
       {/* CONFIRM DELETE GRADE / SECTION MODAL */}

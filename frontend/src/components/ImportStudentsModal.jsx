@@ -80,7 +80,7 @@ const matchClass = (classes, { grade, section, classText }) => {
   return null;
 };
 
-export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents, onImportSuccess }) => {
+export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents, onImportSuccess, onClassesCreated }) => {
   const [inputMode, setInputMode] = useState('file'); // 'file' | 'paste'
   const [pasteText, setPasteText] = useState('');
   const [defaultClassId, setDefaultClassId] = useState('');
@@ -284,6 +284,37 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
     return validated;
   };
 
+  // Automatically create any missing Grade/Section classes inferred from imported rows
+  const autoEnsureAndValidateRows = async (rawObjects) => {
+    const initial = processNormalizedRows(rawObjects, activeClasses);
+    const missingNames = Array.from(
+      new Map(
+        initial
+          .filter((r) => r.missingClass && r.requestedClassName)
+          .map((r) => [r.requestedClassName.trim().toLowerCase(), r.requestedClassName.trim()])
+      ).values()
+    );
+    if (missingNames.length === 0) return initial;
+
+    setCreatingClasses(true);
+    try {
+      const res = await apiRequest('/classes/ensure-missing', {
+        method: 'POST',
+        body: JSON.stringify({ classNames: missingNames, default_capacity: 40 })
+      });
+      if (res.success && Array.isArray(res.classes)) {
+        setLocalClasses(res.classes);
+        if (onClassesCreated) onClassesCreated(res.classes);
+        return processNormalizedRows(rawObjects, res.classes);
+      }
+    } catch (err) {
+      console.error('Auto-create missing classes failed:', err);
+    } finally {
+      setCreatingClasses(false);
+    }
+    return initial;
+  };
+
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -317,7 +348,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
           setParseError('The uploaded file is empty (no data rows found).');
           return;
         }
-        processNormalizedRows(rawRows);
+        autoEnsureAndValidateRows(rawRows);
       } catch (err) {
         console.error(err);
         setParseError('Could not read file. Please upload a valid .csv or .xlsx file.');
@@ -352,7 +383,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
       };
     });
 
-    processNormalizedRows(rawObjects);
+    autoEnsureAndValidateRows(rawObjects);
   };
 
   const actionableRows = parsedRows.filter((r) => r.status === 'new' || r.status === 'update');

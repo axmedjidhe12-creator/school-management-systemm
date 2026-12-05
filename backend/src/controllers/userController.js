@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const { normalizePhone } = require('../utils/phoneService');
+const { syncSubjectsFromTeacher } = require('../utils/subjectSync');
 
 // GET /api/users/teachers
 const getTeachers = async (req, res, next) => {
@@ -167,6 +168,15 @@ const registerSingleTeacher = async (connection, schoolId, payload) => {
     );
   }
 
+  await syncSubjectsFromTeacher(
+    connection,
+    schoolId,
+    teacherId,
+    subject,
+    Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes,
+    form_master_class_id || null
+  );
+
   return { teacherId, teacherCode: finalTeacherCode };
 };
 
@@ -311,6 +321,15 @@ const bulkImportTeachers = async (req, res, next) => {
             );
           }
 
+          await syncSubjectsFromTeacher(
+            connection,
+            schoolId,
+            existingTeacher.id,
+            nextSubject,
+            nextClasses,
+            row.form_master_class_id || null
+          );
+
           await connection.commit();
           updated.push({
             row: rowNum,
@@ -451,6 +470,15 @@ const updateTeacher = async (req, res, next) => {
         [teacherId, form_master_class_id, schoolId]
       );
     }
+
+    await syncSubjectsFromTeacher(
+      connection,
+      schoolId,
+      teacherId,
+      subject,
+      Array.isArray(assigned_classes) ? assigned_classes.join(', ') : assigned_classes,
+      form_master_class_id || null
+    );
 
     await connection.commit();
 
