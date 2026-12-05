@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { LogOut, KeyRound, Eye, EyeOff, X, CheckCircle } from 'lucide-react';
+import { LogOut, KeyRound, Eye, EyeOff, X, CheckCircle, User } from 'lucide-react';
 import SomclassLogo, { SomclassIcon } from './SomclassLogo';
 
 export const Navbar = () => {
@@ -18,10 +18,47 @@ export const Navbar = () => {
   const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdError, setPwdError] = useState('');
   const [pwdSuccess, setPwdSuccess] = useState('');
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileDetails, setProfileDetails] = useState({ loading: false, subjects: [], classes: [], school: null, stats: null });
 
   if (!user || location.pathname === '/' || location.pathname === '/login') return null;
 
   const canChangePassword = ['root_admin', 'super_admin', 'teacher'].includes(user.role);
+  const canViewProfile = ['super_admin', 'teacher'].includes(user.role);
+
+  const openProfileModal = async () => {
+    setShowProfileModal(true);
+    setProfileDetails((prev) => ({ ...prev, loading: true }));
+    try {
+      if (user.role === 'teacher') {
+        const [subjRes, clsRes] = await Promise.all([
+          apiRequest('/subjects').catch(() => null),
+          apiRequest('/classes').catch(() => null)
+        ]);
+        setProfileDetails({
+          loading: false,
+          subjects: subjRes?.success ? subjRes.subjects || [] : [],
+          classes: clsRes?.success ? clsRes.classes || [] : [],
+          school: null,
+          stats: null
+        });
+      } else if (user.role === 'super_admin') {
+        const [schoolRes, statsRes] = await Promise.all([
+          apiRequest('/schools/current').catch(() => null),
+          apiRequest('/reports/dashboard-stats').catch(() => null)
+        ]);
+        setProfileDetails({
+          loading: false,
+          subjects: [],
+          classes: [],
+          school: schoolRes?.success ? schoolRes.school : null,
+          stats: statsRes?.success ? statsRes.stats : null
+        });
+      }
+    } catch (e) {
+      setProfileDetails((prev) => ({ ...prev, loading: false }));
+    }
+  };
 
   const openPwdModal = () => {
     setCurrentPassword('');
@@ -108,7 +145,12 @@ export const Navbar = () => {
         </div>
 
         <div className="nav-user">
-          <div className="user-badge">
+          <div
+            className="user-badge"
+            onClick={canViewProfile ? openProfileModal : undefined}
+            style={{ cursor: canViewProfile ? 'pointer' : 'default' }}
+            title={canViewProfile ? 'View User Profile' : undefined}
+          >
             {user.avatar_url ? (
               <img src={user.avatar_url} alt={user.full_name} className="avatar-img" />
             ) : (
@@ -125,6 +167,17 @@ export const Navbar = () => {
               </div>
             </div>
           </div>
+
+          {canViewProfile && (
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={openProfileModal}
+              title="User Profile"
+              aria-label="User Profile"
+            >
+              <User size={15} />
+            </button>
+          )}
 
           {canChangePassword && (
             <button
@@ -143,6 +196,114 @@ export const Navbar = () => {
           </button>
         </div>
       </div>
+
+      {showProfileModal && (
+        <div className="modal-overlay" onClick={() => setShowProfileModal(false)}>
+          <div className="modal-box" style={{ maxWidth: '480px', width: '94%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <User size={18} color="var(--primary)" />
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>
+                  {user.role === 'teacher' ? 'Teacher Profile' : 'Principal Profile'}
+                </h3>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowProfileModal(false)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid var(--border)', marginBottom: '14px' }}>
+              <div className="avatar-placeholder" style={{ width: '46px', height: '46px', fontSize: '1rem' }}>
+                {getInitials(user.full_name)}
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '1rem' }}>{user.full_name}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {roleLabels[user.role] || user.role} • {user.school_name || 'SOMclass'}
+                </div>
+              </div>
+            </div>
+
+            {user.role === 'teacher' ? (
+              <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>4-Digit Teacher ID</div>
+                    <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--primary)' }}>{user.teacher_code || '—'}</div>
+                  </div>
+                  <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Phone Number</div>
+                    <div style={{ fontWeight: 600 }}>{user.phone || 'Not set'}</div>
+                  </div>
+                </div>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Assigned Subject(s)</div>
+                  <div style={{ fontWeight: 600 }}>
+                    {profileDetails.subjects.length > 0
+                      ? Array.from(new Set(profileDetails.subjects.map((s) => s.subject_name))).join(', ')
+                      : (user.subject || 'Not assigned')}
+                  </div>
+                </div>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Classes Taught</div>
+                  <div style={{ fontWeight: 600 }}>
+                    {profileDetails.classes.length > 0
+                      ? profileDetails.classes.map((c) => c.class_name).join(', ')
+                      : (user.assigned_classes || 'None')}
+                  </div>
+                </div>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Form Master Class</div>
+                  <div style={{ fontWeight: 600 }}>
+                    {(() => {
+                      const fm = profileDetails.classes.filter((c) => Number(c.teacher_id) === Number(user.id)).map((c) => c.class_name);
+                      return fm.length > 0 ? fm.join(', ') : 'None';
+                    })()}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>School Name</div>
+                    <div style={{ fontWeight: 700 }}>{profileDetails.school?.school_name || user.school_name || '—'}</div>
+                  </div>
+                  <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Active Term</div>
+                    <div style={{ fontWeight: 600 }}>{profileDetails.school?.active_term || 'Term 1 - 2026'}</div>
+                  </div>
+                </div>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Contact Info</div>
+                  <div>Phone: <strong>{profileDetails.school?.messaging_number || profileDetails.school?.phone || user.phone || 'Not set'}</strong></div>
+                  <div>Email: <strong>{profileDetails.school?.school_email || user.email || 'Not set'}</strong></div>
+                </div>
+                {profileDetails.stats && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', textAlign: 'center' }}>
+                    <div style={{ padding: '8px', borderRadius: '8px', background: '#eff6ff' }}>
+                      <div style={{ fontSize: '0.72rem', color: '#1e40af' }}>Students</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{profileDetails.stats.total_students}</div>
+                    </div>
+                    <div style={{ padding: '8px', borderRadius: '8px', background: '#fef3c7' }}>
+                      <div style={{ fontSize: '0.72rem', color: '#92400e' }}>Teachers</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{profileDetails.stats.total_teachers}</div>
+                    </div>
+                    <div style={{ padding: '8px', borderRadius: '8px', background: '#ecfdf5' }}>
+                      <div style={{ fontSize: '0.72rem', color: '#065f46' }}>Classes</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{profileDetails.stats.total_classes}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
+              <button type="button" className="btn btn-outline" onClick={() => setShowProfileModal(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showPwdModal && (
         <div className="modal-overlay" onClick={() => !pwdLoading && setShowPwdModal(false)}>

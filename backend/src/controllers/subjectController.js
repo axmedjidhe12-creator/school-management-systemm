@@ -93,12 +93,69 @@ const getSubjects = async (req, res, next) => {
     );
     const classMap = new Map(classRows.map((c) => [Number(c.id), c.class_name]));
 
-    const subjects = rows.map((r) => {
+    const rawSubjects = rows.map((r) => {
       const ids = parseClassIds(r.class_ids);
       return {
         ...r,
         class_ids: ids,
         class_names: ids.map((cid) => classMap.get(cid)).filter(Boolean)
+      };
+    });
+
+    if (role === 'teacher') {
+      return res.json({ success: true, subjects: rawSubjects });
+    }
+
+    // Aggregate into unique (non-repeating) subjects per school showing all assigned teachers & class count
+    const uniqueMap = new Map();
+    for (const item of rawSubjects) {
+      const key = String(item.subject_name || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, {
+          id: item.id,
+          school_id: item.school_id,
+          subject_name: item.subject_name.trim(),
+          subject_code: item.subject_code || null,
+          teacher_id: item.teacher_id || null,
+          teachers: [],
+          classIdSet: new Set(),
+          raw_ids: []
+        });
+      }
+      const entry = uniqueMap.get(key);
+      entry.raw_ids.push(item.id);
+      if (!entry.subject_code && item.subject_code) entry.subject_code = item.subject_code;
+      if (item.teacher_id && item.teacher_name) {
+        if (!entry.teachers.some((t) => Number(t.id) === Number(item.teacher_id))) {
+          entry.teachers.push({
+            id: Number(item.teacher_id),
+            full_name: item.teacher_name,
+            teacher_code: item.teacher_code || null
+          });
+        }
+      }
+      item.class_ids.forEach((cid) => entry.classIdSet.add(Number(cid)));
+    }
+
+    const subjects = Array.from(uniqueMap.values()).map((entry) => {
+      const class_ids = Array.from(entry.classIdSet);
+      const class_names = class_ids
+        .map((cid) => classMap.get(cid))
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      return {
+        id: entry.id,
+        school_id: entry.school_id,
+        subject_name: entry.subject_name,
+        subject_code: entry.subject_code,
+        teacher_id: entry.teacher_id,
+        teachers: entry.teachers,
+        teacher_name: entry.teachers.map((t) => t.full_name).join(', '),
+        class_ids,
+        class_names,
+        class_count: class_names.length,
+        raw_ids: entry.raw_ids
       };
     });
 
@@ -220,14 +277,18 @@ const deleteSubject = async (req, res, next) => {
     const schoolId = req.user.school_id;
     const subjectId = req.params.id;
 
-    const [result] = await pool.query(
-      `UPDATE subjects SET deleted_at = NOW() WHERE id = ? AND school_id = ? AND deleted_at IS NULL`,
+    const [[target]] = await pool.query(
+      `SELECT subject_name FROM subjects WHERE id = ? AND school_id = ? AND deleted_at IS NULL LIMIT 1`,
       [subjectId, schoolId]
     );
-
-    if (result.affectedRows === 0) {
+    if (!target) {
       return res.status(404).json({ success: false, message: 'Subject not found.' });
     }
+
+    await pool.query(
+      `UPDATE subjects SET deleted_at = NOW() WHERE school_id = ? AND LOWER(TRIM(subject_name)) = LOWER(TRIM(?)) AND deleted_at IS NULL`,
+      [schoolId, target.subject_name]
+    );
 
     res.json({ success: true, message: 'Subject removed successfully.' });
   } catch (error) {

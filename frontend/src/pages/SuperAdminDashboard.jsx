@@ -129,30 +129,22 @@ export const SuperAdminDashboard = () => {
     }
   }, [schoolInfo.theme_color]);
 
-  const loadData = async () => {
+  const loadedTabsRef = React.useRef({});
+
+  const loadCoreData = async () => {
     setLoading(true);
     try {
       const results = await Promise.allSettled([
         apiRequest('/reports/dashboard-stats'),
         apiRequest('/classes'),
-        apiRequest('/users/teachers'),
-        apiRequest('/users/students'),
-        apiRequest('/fees' + (feeFilter ? `?status=${feeFilter}` : '')),
-        apiRequest('/reports/email-logs'),
-        apiRequest('/users/trash'),
         apiRequest('/schools/current'),
         apiRequest('/subjects')
       ]);
 
-      const [statsRes, classesRes, teachersRes, studentsRes, feesRes, logsRes, trashRes, schoolRes, subjectsRes] = results;
+      const [statsRes, classesRes, schoolRes, subjectsRes] = results;
 
       if (statsRes.status === 'fulfilled' && statsRes.value.success) setStats(statsRes.value.stats);
       if (classesRes.status === 'fulfilled' && classesRes.value.success) setClasses(classesRes.value.classes);
-      if (teachersRes.status === 'fulfilled' && teachersRes.value.success) setTeachers(teachersRes.value.teachers);
-      if (studentsRes.status === 'fulfilled' && studentsRes.value.success) setStudents(studentsRes.value.students);
-      if (feesRes.status === 'fulfilled' && feesRes.value.success) setFees(feesRes.value.fees);
-      if (logsRes.status === 'fulfilled' && logsRes.value.success) setEmailLogs(logsRes.value.logs);
-      if (trashRes.status === 'fulfilled' && trashRes.value.success) setTrash(trashRes.value.trash);
       if (subjectsRes?.status === 'fulfilled' && subjectsRes.value.success) setSubjects(subjectsRes.value.subjects || []);
       if (schoolRes.status === 'fulfilled' && schoolRes.value.success) {
         setSchoolInfo({
@@ -171,8 +163,77 @@ export const SuperAdminDashboard = () => {
     }
   };
 
+  const ensureTabLoaded = async (tab, force = false) => {
+    if (!force && loadedTabsRef.current[tab]) return;
+    try {
+      if (tab === 'teachers' || tab === 'teacher_grades' || tab === 'classes' || tab === 'subjects') {
+        if (force || !loadedTabsRef.current.teachers) {
+          const res = await apiRequest('/users/teachers');
+          if (res.success) {
+            setTeachers(res.teachers || []);
+            loadedTabsRef.current.teachers = true;
+          }
+        }
+      }
+      if (tab === 'students' || tab === 'teacher_grades') {
+        if (force || !loadedTabsRef.current.students) {
+          const res = await apiRequest('/users/students');
+          if (res.success) {
+            setStudents(res.students || []);
+            loadedTabsRef.current.students = true;
+          }
+        }
+      }
+      if (tab === 'fees') {
+        const res = await apiRequest('/fees' + (feeFilter ? `?status=${feeFilter}` : ''));
+        if (res.success) {
+          setFees(res.fees || []);
+          loadedTabsRef.current.fees = true;
+        }
+      }
+      if (tab === 'emails') {
+        const res = await apiRequest('/reports/email-logs');
+        if (res.success) {
+          setEmailLogs(res.logs || []);
+          loadedTabsRef.current.emails = true;
+        }
+      }
+      if (tab === 'trash') {
+        const res = await apiRequest('/users/trash');
+        if (res.success) {
+          setTrash(res.trash || { users: [], classes: [] });
+          loadedTabsRef.current.trash = true;
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadData = async () => {
+    loadedTabsRef.current = {};
+    await loadCoreData();
+    await ensureTabLoaded(activeTab, true);
+  };
+
   useEffect(() => {
-    loadData();
+    loadCoreData();
+  }, []);
+
+  useEffect(() => {
+    ensureTabLoaded(activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (selectedSectionView) {
+      ensureTabLoaded('students');
+    }
+  }, [selectedSectionView]);
+
+  useEffect(() => {
+    if (activeTab === 'fees') {
+      ensureTabLoaded('fees', true);
+    }
   }, [feeFilter]);
 
   const showNotification = (msg) => {
@@ -1061,8 +1122,16 @@ export const SuperAdminDashboard = () => {
                     <tr key={subj.id}>
                       <td><strong>{subj.subject_name}</strong></td>
                       <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>{subj.subject_code || '—'}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        {subj.teacher_name ? (
+                      <td>
+                        {Array.isArray(subj.teachers) && subj.teachers.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {subj.teachers.map((t) => (
+                              <span key={t.id} style={{ background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '2px 7px', fontSize: '0.76rem', fontWeight: 600 }}>
+                                {t.full_name}{t.teacher_code ? ` (${t.teacher_code})` : ''}
+                              </span>
+                            ))}
+                          </div>
+                        ) : subj.teacher_name ? (
                           <span>
                             <strong>{subj.teacher_name}</strong>
                             {subj.teacher_code && (
@@ -1076,17 +1145,21 @@ export const SuperAdminDashboard = () => {
                         )}
                       </td>
                       <td>
-                        {Array.isArray(subj.class_names) && subj.class_names.length > 0 ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                            {subj.class_names.map((cn) => (
-                              <span key={cn} className="badge badge-paid" style={{ fontSize: '0.74rem' }}>
-                                {cn}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <em style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>No classes selected</em>
-                        )}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
+                          <span className="badge" style={{ background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', fontSize: '0.74rem', fontWeight: 700 }}>
+                            {subj.class_count ?? (subj.class_names?.length || 0)} {(subj.class_count ?? (subj.class_names?.length || 0)) === 1 ? 'class' : 'classes'}
+                          </span>
+                          {Array.isArray(subj.class_names) && subj.class_names.slice(0, 6).map((cn) => (
+                            <span key={cn} className="badge badge-paid" style={{ fontSize: '0.72rem' }}>
+                              {cn}
+                            </span>
+                          ))}
+                          {Array.isArray(subj.class_names) && subj.class_names.length > 6 && (
+                            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                              +{subj.class_names.length - 6} more
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', gap: '6px' }}>

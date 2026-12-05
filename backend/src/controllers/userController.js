@@ -93,16 +93,17 @@ const getStudents = async (req, res, next) => {
   }
 };
 
-const generateUniqueTeacherCode = async (connection) => {
+const generateUniqueTeacherCode = async (connection, schoolId) => {
   const [rows] = await connection.query(
-    `SELECT teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
+    `SELECT teacher_code FROM users WHERE school_id = ? AND teacher_code IS NOT NULL AND teacher_code != ''`,
+    [schoolId]
   );
   const used = new Set(rows.map((r) => String(r.teacher_code).trim()));
   for (let code = 1001; code <= 9999; code++) {
     const str = String(code);
     if (!used.has(str)) return str;
   }
-  throw new Error('No available 4-digit teacher codes remaining.');
+  throw new Error('No available 4-digit teacher codes remaining for this school.');
 };
 
 /**
@@ -119,16 +120,16 @@ const registerSingleTeacher = async (connection, schoolId, payload) => {
       throw err;
     }
     const [dupCode] = await connection.query(
-      `SELECT id FROM users WHERE teacher_code = ? AND deleted_at IS NULL LIMIT 1`,
-      [finalTeacherCode]
+      `SELECT id FROM users WHERE school_id = ? AND teacher_code = ? AND deleted_at IS NULL LIMIT 1`,
+      [schoolId, finalTeacherCode]
     );
     if (dupCode.length > 0) {
-      const err = new Error(`Teacher ID code "${finalTeacherCode}" is already in use.`);
+      const err = new Error(`Teacher ID code "${finalTeacherCode}" is already in use in this school.`);
       err.statusCode = 400;
       throw err;
     }
   } else {
-    finalTeacherCode = await generateUniqueTeacherCode(connection);
+    finalTeacherCode = await generateUniqueTeacherCode(connection, schoolId);
   }
 
   const formattedPhone = normalizePhone(phone || '') || null;
@@ -423,8 +424,8 @@ const updateTeacher = async (req, res, next) => {
         return res.status(400).json({ success: false, message: 'Teacher ID code must be a 4-digit number (e.g. 1001).' });
       }
       const [dupCode] = await connection.query(
-        `SELECT id FROM users WHERE teacher_code = ? AND id != ? AND deleted_at IS NULL LIMIT 1`,
-        [cleanTeacherCode, teacherId]
+        `SELECT id FROM users WHERE school_id = ? AND teacher_code = ? AND id != ? AND deleted_at IS NULL LIMIT 1`,
+        [schoolId, cleanTeacherCode, teacherId]
       );
       if (dupCode.length > 0) {
         return res.status(400).json({ success: false, message: `Teacher ID code "${cleanTeacherCode}" is already in use.` });

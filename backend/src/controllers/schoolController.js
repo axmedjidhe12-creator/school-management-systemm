@@ -152,12 +152,6 @@ const createSchool = async (req, res, next) => {
       [newSchoolId, cleanPrincipalName, cleanPrincipalEmail, hashedPassword]
     );
 
-    // 3. Create default starter classes
-    await connection.query(
-      `INSERT INTO classes (school_id, class_name) VALUES (?, ?), (?, ?)`,
-      [newSchoolId, 'Fasalka 1-aad (Grade 10)', newSchoolId, 'Fasalka 2-aad (Grade 11)']
-    );
-
     await connection.commit();
 
     // 4. Send Welcome & Provisioning Email to Principal

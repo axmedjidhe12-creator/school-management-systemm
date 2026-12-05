@@ -103,35 +103,7 @@ const initDatabase = async () => {
       await pool.query(`ALTER TABLE schools ADD COLUMN grade_structure_configured TINYINT(1) NOT NULL DEFAULT 0 AFTER whatsapp_paused`);
       console.log('✅ Added column schools.grade_structure_configured');
     }
-
-    const [activeSchools] = await pool.query(
-      `SELECT id, grade_structure_configured FROM schools WHERE deleted_at IS NULL`
-    );
-    const sections = ['A', 'B', 'C'];
-
-    for (const school of activeSchools) {
-      if (Number(school.grade_structure_configured) === 1) continue;
-      const [existingClasses] = await pool.query(
-        `SELECT class_name FROM classes WHERE school_id = ? AND deleted_at IS NULL`,
-        [school.id]
-      );
-      if (existingClasses.length > 0) continue;
-
-      const toInsert = [];
-      for (let grade = 1; grade <= 12; grade++) {
-        for (const sec of sections) {
-          toInsert.push([school.id, `Grade ${grade}-${sec}`, null, 40]);
-        }
-      }
-
-      if (toInsert.length > 0) {
-        await pool.query(
-          `INSERT INTO classes (school_id, class_name, teacher_id, capacity) VALUES ?`,
-          [toInsert]
-        );
-        console.log(`✅ Seeded ${toInsert.length} grade sections for school_id=${school.id}`);
-      }
-    }
+    // Principal creates/configures classes and sections explicitly when needed (no auto-seeding of extra A/B/C sections)
 
     // 5️⃣ Ensure users.role ENUM supports 'root_admin' and Master Admin has root_admin role
     const [roleCol] = await pool.query(
@@ -187,23 +159,30 @@ const initDatabase = async () => {
     }
 
     const [existingCodes] = await pool.query(
-      `SELECT teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
+      `SELECT school_id, teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
     );
-    const usedCodes = new Set(existingCodes.map((r) => String(r.teacher_code).trim()));
+    const usedBySchool = new Map();
+    for (const r of existingCodes) {
+      const sid = Number(r.school_id || 0);
+      if (!usedBySchool.has(sid)) usedBySchool.set(sid, new Set());
+      usedBySchool.get(sid).add(String(r.teacher_code).trim());
+    }
 
     const [teachersWithoutCode] = await pool.query(
-      `SELECT id FROM users WHERE role = 'teacher' AND (teacher_code IS NULL OR teacher_code = '') AND deleted_at IS NULL ORDER BY id ASC`
+      `SELECT id, school_id FROM users WHERE role = 'teacher' AND (teacher_code IS NULL OR teacher_code = '') AND deleted_at IS NULL ORDER BY id ASC`
     );
-    let nextCode = 1001;
     for (const t of teachersWithoutCode) {
-      while (usedCodes.has(String(nextCode)) && nextCode <= 9999) {
-        nextCode++;
+      const sid = Number(t.school_id || 0);
+      if (!usedBySchool.has(sid)) usedBySchool.set(sid, new Set());
+      const usedSet = usedBySchool.get(sid);
+      let codeNum = 1001;
+      while (usedSet.has(String(codeNum)) && codeNum <= 9999) {
+        codeNum++;
       }
-      if (nextCode > 9999) break;
-      const codeStr = String(nextCode);
-      usedCodes.add(codeStr);
+      if (codeNum > 9999) continue;
+      const codeStr = String(codeNum);
+      usedSet.add(codeStr);
       await pool.query(`UPDATE users SET teacher_code = ? WHERE id = ?`, [codeStr, t.id]);
-      nextCode++;
     }
 
     // 8️⃣ Ensure students table has per-student phone / parentPhone column
