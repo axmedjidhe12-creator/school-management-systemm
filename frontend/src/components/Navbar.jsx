@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import { LogOut, KeyRound, Eye, EyeOff, X, CheckCircle, User } from 'lucide-react';
+import { LogOut, KeyRound, Eye, EyeOff, X, CheckCircle, User, Upload, Trash2 } from 'lucide-react';
 import SomclassLogo, { SomclassIcon } from './SomclassLogo';
 
 export const Navbar = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -20,14 +20,21 @@ export const Navbar = () => {
   const [pwdSuccess, setPwdSuccess] = useState('');
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileDetails, setProfileDetails] = useState({ loading: false, subjects: [], classes: [], school: null, stats: null });
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState({ type: '', text: '' });
 
   if (!user || location.pathname === '/' || location.pathname === '/login') return null;
 
   const canChangePassword = ['root_admin', 'super_admin', 'teacher'].includes(user.role);
-  const canViewProfile = ['super_admin', 'teacher'].includes(user.role);
+  const canViewProfile = ['root_admin', 'super_admin', 'teacher'].includes(user.role);
 
   const openProfileModal = async () => {
+    setAvatarMsg({ type: '', text: '' });
     setShowProfileModal(true);
+    if (user.role === 'root_admin') {
+      setProfileDetails({ loading: false, subjects: [], classes: [], school: null, stats: null });
+      return;
+    }
     setProfileDetails((prev) => ({ ...prev, loading: true }));
     try {
       if (user.role === 'teacher') {
@@ -58,6 +65,61 @@ export const Navbar = () => {
     } catch (e) {
       setProfileDetails((prev) => ({ ...prev, loading: false }));
     }
+  };
+
+  const saveAvatarToServer = async (compressedDataUrl) => {
+    setAvatarSaving(true);
+    setAvatarMsg({ type: '', text: '' });
+    try {
+      const res = await apiRequest('/auth/profile-photo', {
+        method: 'PUT',
+        body: JSON.stringify({ avatar_url: compressedDataUrl || null })
+      });
+      if (res.success) {
+        updateUser({ avatar_url: res.avatar_url || null });
+        setAvatarMsg({
+          type: 'success',
+          text: res.avatar_url ? 'Profile picture updated!' : 'Profile picture reset to default.'
+        });
+      }
+    } catch (err) {
+      setAvatarMsg({ type: 'error', text: err.message || 'Could not update profile picture.' });
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
+  const handleAvatarFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setAvatarMsg({ type: 'error', text: 'Image must be smaller than 10MB.' });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 360;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.75);
+        saveAvatarToServer(compressed);
+      };
+      img.onerror = () => saveAvatarToServer(evt.target.result);
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const openPwdModal = () => {
@@ -204,7 +266,11 @@ export const Navbar = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <User size={18} color="var(--primary)" />
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>
-                  {user.role === 'teacher' ? 'Teacher Profile' : 'Principal Profile'}
+                  {user.role === 'root_admin'
+                    ? 'Master Admin Profile'
+                    : user.role === 'teacher'
+                      ? 'Teacher Profile'
+                      : 'Principal Profile'}
                 </h3>
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowProfileModal(false)}>
@@ -212,19 +278,76 @@ export const Navbar = () => {
               </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid var(--border)', marginBottom: '14px' }}>
-              <div className="avatar-placeholder" style={{ width: '46px', height: '46px', fontSize: '1rem' }}>
-                {getInitials(user.full_name)}
-              </div>
-              <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid var(--border)', marginBottom: '12px', flexWrap: 'wrap' }}>
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user.full_name}
+                  style={{ width: '56px', height: '56px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'top', border: '2px solid var(--primary)', flexShrink: 0 }}
+                />
+              ) : (
+                <div className="avatar-placeholder" style={{ width: '56px', height: '56px', fontSize: '1.1rem', flexShrink: 0 }}>
+                  {getInitials(user.full_name)}
+                </div>
+              )}
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: '1rem' }}>{user.full_name}</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   {roleLabels[user.role] || user.role} • {user.school_name || 'SOMclass'}
                 </div>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
+                  <label className="btn btn-outline btn-sm" style={{ cursor: avatarSaving ? 'not-allowed' : 'pointer', margin: 0, fontSize: '0.76rem', padding: '4px 10px' }}>
+                    <Upload size={13} /> {avatarSaving ? 'Saving...' : user.avatar_url ? 'Change Photo' : 'Upload Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      disabled={avatarSaving}
+                      onChange={handleAvatarFileChange}
+                    />
+                  </label>
+                  {user.avatar_url && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ color: 'var(--danger)', borderColor: '#fecaca', fontSize: '0.76rem', padding: '4px 10px' }}
+                      disabled={avatarSaving}
+                      onClick={() => saveAvatarToServer(null)}
+                    >
+                      <Trash2 size={13} /> Reset to {getInitials(user.full_name)}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
-            {user.role === 'teacher' ? (
+            {avatarMsg.text && (
+              <div style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                marginBottom: '12px',
+                background: avatarMsg.type === 'error' ? '#fef2f2' : '#ecfdf5',
+                border: `1px solid ${avatarMsg.type === 'error' ? '#fecaca' : '#a7f3d0'}`,
+                color: avatarMsg.type === 'error' ? '#991b1b' : '#065f46'
+              }}>
+                {avatarMsg.text}
+              </div>
+            )}
+
+            {user.role === 'root_admin' ? (
+              <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Account Role</div>
+                  <div style={{ fontWeight: 700, color: 'var(--primary)' }}>MASTER ADMIN (Platform Owner)</div>
+                </div>
+                <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Email Address</div>
+                  <div style={{ fontWeight: 600 }}>{user.email || '—'}</div>
+                </div>
+              </div>
+            ) : user.role === 'teacher' ? (
               <div style={{ display: 'grid', gap: '10px', fontSize: '0.88rem' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border)' }}>

@@ -191,6 +191,7 @@ body {
   height: 38px;
   border-radius: 50%;
   object-fit: cover;
+  object-position: top;
   border: 2px solid var(--surface);
   box-shadow: 0 1px 3px rgba(0,0,0,0.1);
   background: #e2e8f0;

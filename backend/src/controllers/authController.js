@@ -199,9 +199,31 @@ const changePassword = async (req, res, next) => {
   }
 };
 
+// PUT /api/auth/profile-photo
+const updateProfilePhoto = async (req, res, next) => {
+  try {
+    const { avatar_url } = req.body;
+    const cleanAvatar = avatar_url && String(avatar_url).trim() ? String(avatar_url).trim() : null;
+
+    await pool.query(
+      'UPDATE users SET avatar_url = ? WHERE id = ? AND deleted_at IS NULL',
+      [cleanAvatar, req.user.id]
+    );
+
+    res.json({
+      success: true,
+      avatar_url: cleanAvatar,
+      message: cleanAvatar ? 'Profile picture updated successfully.' : 'Profile picture reset to default.'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   login,
   biometricLogin,
   getProfile,
-  changePassword
+  changePassword,
+  updateProfilePhoto
 };

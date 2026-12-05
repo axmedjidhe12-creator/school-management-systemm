@@ -194,6 +194,18 @@ const initDatabase = async () => {
       console.log('✅ Added column users.teacher_code');
     }
 
+    const [avatarCol] = await pool.query(
+      `SELECT DATA_TYPE
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'avatar_url'`
+    );
+    if (avatarCol.length > 0 && String(avatarCol[0].DATA_TYPE || '').toLowerCase() !== 'longtext') {
+      await pool.query(`ALTER TABLE users MODIFY COLUMN avatar_url LONGTEXT DEFAULT NULL`);
+      console.log('✅ Altered users.avatar_url to LONGTEXT');
+    }
+
     const [existingCodes] = await pool.query(
       `SELECT school_id, teacher_code FROM users WHERE teacher_code IS NOT NULL AND teacher_code != ''`
     );
