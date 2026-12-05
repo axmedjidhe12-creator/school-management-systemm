@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import * as XLSX from '../utils/xlsx.mjs';
 import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
@@ -72,6 +72,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [parseError, setParseError] = useState('');
+  const abortControllerRef = useRef(null);
+  const isCancelledRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -83,7 +85,12 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
   };
 
   const handleClose = () => {
-    if (importing) return;
+    if (importing) {
+      isCancelledRef.current = true;
+      abortControllerRef.current?.abort();
+      setImporting(false);
+      return;
+    }
     resetState();
     onClose();
   };
@@ -245,6 +252,11 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
 
   const handleImportValid = async () => {
     if (actionableRows.length === 0) return;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    isCancelledRef.current = false;
+
     setImporting(true);
     setParseError('');
     try {
@@ -262,6 +274,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
 
       const res = await apiRequest('/users/teachers/bulk', {
         method: 'POST',
+        signal: controller.signal,
         body: JSON.stringify({ teachers: payload })
       });
 
@@ -270,8 +283,13 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
         await onImportSuccess(res);
       }
     } catch (err) {
-      setParseError(err.message || 'Bulk import failed.');
+      if (err?.name === 'AbortError' || isCancelledRef.current) {
+        setParseError('Teacher import cancelled.');
+      } else {
+        setParseError(err.message || 'Bulk import failed.');
+      }
     } finally {
+      abortControllerRef.current = null;
       setImporting(false);
     }
   };
@@ -284,7 +302,7 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
             <FileSpreadsheet size={20} color="var(--primary)" />
             <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Import Teachers (CSV / Excel)</h3>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={importing}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose}>
             <X size={15} />
           </button>
         </div>
@@ -498,8 +516,8 @@ export const ImportTeachersModal = ({ isOpen, onClose, classes, existingTeachers
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
-          <button type="button" className="btn btn-outline" onClick={handleClose} disabled={importing}>
-            {importResult ? 'Close' : 'Cancel'}
+          <button type="button" className="btn btn-outline" onClick={handleClose}>
+            {importing ? 'Cancel Import' : importResult ? 'Close' : 'Cancel'}
           </button>
           {!importResult && parsedRows.length > 0 && (
             <button

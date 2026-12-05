@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import * as XLSX from '../utils/xlsx.mjs';
 import { Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, X, ClipboardList } from 'lucide-react';
 import { apiRequest } from '../services/api';
@@ -93,6 +93,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [importResult, setImportResult] = useState(null);
   const [parseError, setParseError] = useState('');
+  const abortControllerRef = useRef(null);
+  const isCancelledRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -110,7 +112,12 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   };
 
   const handleClose = () => {
-    if (importing) return;
+    if (importing) {
+      isCancelledRef.current = true;
+      abortControllerRef.current?.abort();
+      setImporting(false);
+      return;
+    }
     resetState();
     onClose();
   };
@@ -389,6 +396,11 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
   const handleImportValid = async (rowsOverride = null) => {
     const targetRows = Array.isArray(rowsOverride) ? rowsOverride : actionableRows;
     if (targetRows.length === 0) return;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    isCancelledRef.current = false;
+
     setImporting(true);
     setParseError('');
     setProgress({ current: 0, total: targetRows.length });
@@ -401,6 +413,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
     try {
       for (let start = 0; start < targetRows.length; start += CHUNK_SIZE) {
+        if (isCancelledRef.current || controller.signal.aborted) break;
+
         const slice = targetRows.slice(start, start + CHUNK_SIZE);
         const payload = slice.map((r) => ({
           rowNumber: r.rowNumber,
@@ -415,6 +429,7 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
 
         const res = await apiRequest('/users/students/bulk', {
           method: 'POST',
+          signal: controller.signal,
           body: JSON.stringify({ students: payload })
         });
 
@@ -432,9 +447,12 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
         });
       }
 
+      const wasCancelled = isCancelledRef.current || controller.signal.aborted;
       const summaryRes = {
         success: true,
-        message: `${totalImported} new student(s) imported.${totalUpdated > 0 ? ` ${totalUpdated} phone number(s) updated.` : ''}${totalSkipped > 0 ? ` ${totalSkipped} skipped.` : ''}${allFailed.length > 0 ? ` ${allFailed.length} error(s).` : ''}`,
+        message: wasCancelled
+          ? `Import cancelled. ${totalImported} new student(s) & ${totalUpdated} update(s) saved before cancellation.`
+          : `${totalImported} new student(s) imported.${totalUpdated > 0 ? ` ${totalUpdated} phone number(s) updated.` : ''}${totalSkipped > 0 ? ` ${totalSkipped} skipped.` : ''}${allFailed.length > 0 ? ` ${allFailed.length} error(s).` : ''}`,
         importedCount: totalImported,
         updatedCount: totalUpdated,
         skippedCount: totalSkipped,
@@ -444,17 +462,26 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
       };
 
       setImportResult(summaryRes);
-      if (onImportSuccess) {
+      if ((totalImported > 0 || totalUpdated > 0 || !wasCancelled) && onImportSuccess) {
         await onImportSuccess(summaryRes);
       }
     } catch (err) {
-      setParseError(
-        `${err.message || 'Bulk import interrupted.'} (${totalImported + totalUpdated} of ${actionableRows.length} saved so far — re-upload to resume.)`
-      );
-      if ((totalImported > 0 || totalUpdated > 0) && onImportSuccess) {
-        await onImportSuccess({ message: `${totalImported + totalUpdated} student(s) saved before interruption.` });
+      if (err?.name === 'AbortError' || isCancelledRef.current) {
+        const cancelMsg = `Import cancelled. ${totalImported + totalUpdated} of ${targetRows.length} student(s) saved before cancellation.`;
+        setParseError(cancelMsg);
+        if ((totalImported > 0 || totalUpdated > 0) && onImportSuccess) {
+          await onImportSuccess({ message: cancelMsg });
+        }
+      } else {
+        setParseError(
+          `${err.message || 'Bulk import interrupted.'} (${totalImported + totalUpdated} of ${targetRows.length} saved so far — re-upload to resume.)`
+        );
+        if ((totalImported > 0 || totalUpdated > 0) && onImportSuccess) {
+          await onImportSuccess({ message: `${totalImported + totalUpdated} student(s) saved before interruption.` });
+        }
       }
     } finally {
+      abortControllerRef.current = null;
       setImporting(false);
     }
   };
@@ -799,8 +826,8 @@ export const ImportStudentsModal = ({ isOpen, onClose, classes, existingStudents
             )}
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" className="btn btn-outline" onClick={handleClose} disabled={importing || creatingClasses}>
-              {importResult ? 'Close' : 'Cancel'}
+            <button type="button" className="btn btn-outline" onClick={handleClose} disabled={creatingClasses}>
+              {importing ? 'Cancel Import' : importResult ? 'Close' : 'Cancel'}
             </button>
             {!importResult && parsedRows.length > 0 && (
               <button
